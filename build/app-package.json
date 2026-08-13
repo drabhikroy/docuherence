@@ -1,0 +1,10 @@
+{
+  "name": "docuherence",
+  "productName": "Docuherence",
+  "version": "0.10.0",
+  "description": "Local, private version control and collaboration for Word documents",
+  "main": "main.js",
+  "type": "module",
+  "author": "Abhik Roy",
+  "license": "PolyForm-Noncommercial-1.0.0"
+}

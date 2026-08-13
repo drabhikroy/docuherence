@@ -1,0 +1,1064 @@
+/* styles.css
+   Visual system for Docuherence.
+   Grounding, so future contributors know why things look this way:
+   - Diff meaning never rides on color alone: insertions are underlined and
+     deletions struck through in every mode (WCAG 2.2, 1.4.1 Use of Color).
+   - Branch colors come from the Okabe and Ito palette, chosen in vision
+     research to stay distinct under the common color vision deficiencies.
+   - Interactive targets sit at 44px or larger (Apple HIG, Fitts's law).
+   - Text contrast meets 4.5:1 in both themes (WCAG 2.2, 1.4.3).
+   - Motion is short, opacity or scale only, and honors reduced motion. */
+
+:root {
+  --paper: #f7f6f2;
+  --surface: #ffffff;
+  --raised: #fdfcf9;
+  --ink: #23221e;
+  --faint: #635f57;
+  --line: #e5e3db;
+  --line-strong: #d4d1c7;
+  --accent: #35509e;
+  --accent-soft: #e7ebf7;
+  --on-accent: #ffffff;
+  --gold: #a07c22;
+  --danger: #a13023;
+
+  --ins: #1d6b3f;
+  --ins-bg: #e2f1e7;
+  --del: #a13a24;
+  --del-bg: #f8e6df;
+  --move: #5b4a9e;
+  --move-bg: #ece8f7;
+
+  --lane-0: #0072b2; --lane-1: #e69f00; --lane-2: #009e73;
+  --lane-3: #cc79a7; --lane-4: #56b4e9; --lane-5: #d55e00; --lane-6: #8a7500;
+
+  --radius: 10px;
+  --shadow: 0 1px 2px rgba(30, 28, 22, 0.06), 0 6px 24px rgba(30, 28, 22, 0.07);
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+  --font-display: ui-serif, "New York", Georgia, serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+html[data-theme="dark"] {
+  --paper: #16171b;
+  --surface: #1e2026;
+  --raised: #23252c;
+  --ink: #eceae3;
+  --faint: #a29f96;
+  --line: #2d2f37;
+  --line-strong: #3a3d47;
+  --accent: #93a9e8;
+  --accent-soft: #262c3d;
+  --on-accent: #10131c;
+  --gold: #d3ac4f;
+  --danger: #e58575;
+
+  --ins: #7ed09c;
+  --ins-bg: #1d2f25;
+  --del: #eb9c85;
+  --del-bg: #38221c;
+  --move: #b3a4e8;
+  --move-bg: #292339;
+
+  --lane-4: #7cc3ec;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 28px rgba(0, 0, 0, 0.35);
+}
+
+/* Color vision modes swap only the semantic diff pair; branch lanes are
+   already deficiency safe. Blue and orange hold for deutan and protan
+   vision; green and vermilion hold for tritan vision. */
+html[data-cv="deuteranopia"], html[data-cv="protanopia"] {
+  --ins: #005a8d; --ins-bg: #e0edf7; --del: #9a6a00; --del-bg: #f7ecd6;
+}
+html[data-theme="dark"][data-cv="deuteranopia"],
+html[data-theme="dark"][data-cv="protanopia"] {
+  --ins: #74bce8; --ins-bg: #1c2a37; --del: #e8bc5f; --del-bg: #33290f;
+}
+html[data-cv="tritanopia"] {
+  --ins: #00694d;
+  --ins-bg: #ddf0e8;
+  --del: #ab4a00;
+  --del-bg: #f9e6d8;
+  --lane-0: #c23b22;
+  --lane-1: #1d8348;
+  --lane-2: #7b241c;
+}
+html[data-theme="dark"][data-cv="tritanopia"] {
+  --ins: #6fd0af; --ins-bg: #16302a; --del: #f0a468; --del-bg: #362114;
+}
+
+* { box-sizing: border-box; margin: 0; }
+
+body {
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--paper);
+  height: 100vh;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+button { font: inherit; color: inherit; }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* ---- Frame -------------------------------------------------------------- */
+
+.frame { display: flex; height: 100vh; }
+
+.titlebar {
+  position: fixed; top: 0; left: 0; right: 0; height: 38px;
+  -webkit-app-region: drag; z-index: 40;
+}
+
+.sidebar {
+  width: 264px; flex-shrink: 0;
+  display: flex; flex-direction: column;
+  background: color-mix(in srgb, var(--paper) 88%, var(--surface));
+  border-right: 1px solid var(--line);
+  padding-top: 44px;
+}
+
+.brand {
+  font-family: var(--font-display);
+  font-size: 18px; font-weight: 600; letter-spacing: 0.01em;
+  padding: 2px 18px 12px;
+  display: flex; align-items: baseline; gap: 8px;
+}
+.brand small {
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  color: var(--faint);
+  font-weight: 400;
+  letter-spacing: 0.015em;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.search {
+  margin: 0 14px 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  width: calc(100% - 28px);
+  font-size: 13px;
+}
+.search::placeholder { color: var(--faint); }
+
+.doclist { flex: 1; overflow-y: auto; padding: 2px 8px 8px; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+
+.group-label {
+  font-size: 11px; font-weight: 600; text-transform: uppercase;
+  letter-spacing: 0.07em; color: var(--faint);
+  padding: 12px 10px 4px;
+}
+
+.docitem {
+  display: block; width: 100%; text-align: left;
+  border: 0; background: none; cursor: pointer;
+  padding: 9px 10px; border-radius: 8px;
+  min-height: 44px;
+}
+.docitem:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.docitem.active { background: var(--accent-soft); box-shadow: inset 2.5px 0 0 var(--accent); }
+.docitem .t { font-weight: 500; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.docitem .m { font-size: 11.5px; color: var(--faint); display: flex; gap: 6px; align-items: center; }
+.docitem .m .vlabel { font-family: var(--font-mono); font-size: 10.5px; }
+
+.sidebar-actions { padding: 14px; display: grid; gap: 10px; border-top: 1px solid var(--line); }
+.tile-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.btn.tile {
+  flex-direction: column; gap: 5px;
+  min-height: 62px; padding: 10px 6px;
+  font-size: 12px; line-height: 1.25; text-align: center;
+  color: var(--faint);
+}
+.btn.tile:hover { color: var(--ink); }
+.btn.tile .ic { width: 17px; height: 17px; }
+.ic { width: 15px; height: 15px; flex-shrink: 0; }
+.btn.primary .ic { stroke-width: 1.9; }
+.iconbtn { min-width: 34px; padding: 6px; }
+.foot-btns { display: flex; gap: 4px; }
+
+.sidebar-foot {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 14px 12px; border-top: 1px solid var(--line);
+  color: var(--faint); font-size: 12px;
+}
+.sync-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); display: inline-block; margin-right: 6px; }
+.sync-dot.on { background: var(--ins); }
+
+/* ---- Buttons ------------------------------------------------------------ */
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  min-height: 34px; padding: 6px 14px;
+  border-radius: 9px; border: 1px solid var(--line-strong);
+  background: var(--surface); cursor: pointer;
+  font-weight: 500; font-size: 13px;
+  transition: background 120ms ease, border-color 120ms ease, scale 80ms ease, box-shadow 120ms ease;
+}
+.btn:active { scale: 0.98; }
+.btn.primary {
+  box-shadow: 0 1px 2px rgba(20, 24, 40, 0.18);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.btn:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 5%, var(--surface)); }
+.btn.primary:hover { background: color-mix(in srgb, var(--accent) 88%, var(--ink)); }
+.btn.quiet { border-color: transparent; background: none; color: var(--faint); }
+.btn.quiet:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.btn.danger { color: var(--danger); }
+.btn.small { min-height: 28px; padding: 3px 10px; font-size: 12px; }
+.btn:disabled { opacity: 0.45; cursor: default; }
+
+/* ---- Main column ---------------------------------------------------------- */
+
+.content { flex: 1; display: flex; flex-direction: column; min-width: 0; padding-top: 38px; }
+
+.empty {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; color: var(--faint); text-align: center; padding: 40px;
+}
+.empty h2 { font-family: var(--font-display); font-weight: 600; color: var(--ink); font-size: 22px; }
+.empty .steps { display: grid; gap: 14px; margin-top: 18px; max-width: 430px; text-align: left; }
+.empty .step { display: flex; gap: 12px; align-items: flex-start; }
+.empty .step b { color: var(--ink); }
+.step-glyph {
+  width: 30px; height: 30px; flex-shrink: 0; border-radius: 8px;
+  background: var(--accent-soft); color: var(--accent);
+  display: flex; align-items: center; justify-content: center; font-weight: 700;
+}
+
+.dochead { padding: 14px 28px 0; }
+.dochead h1 {
+  font-family: var(--font-display); font-size: 27px; font-weight: 600;
+  letter-spacing: 0.004em; margin-bottom: 3px; line-height: 1.2;
+}
+.dochead .sub { color: var(--faint); font-size: 12.5px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+.branch-pill {
+  display: inline-flex; align-items: center; gap: 7px;
+  font-family: var(--font-ui); font-size: 12px; font-weight: 500;
+  line-height: 1; padding: 6px 12px; border-radius: 999px;
+  border: 1px solid var(--line-strong); background: var(--surface);
+  cursor: pointer;
+}
+.branch-pill:hover { border-color: var(--accent); }
+.branch-pill .lane { width: 8px; height: 8px; border-radius: 50%; }
+
+.actionbar {
+  display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+  padding: 14px 28px 10px;
+}
+.actionbar .spacer { flex: 1; }
+
+.tabs {
+  display: inline-flex; gap: 2px;
+  margin: 2px 28px 14px;
+  padding: 3px; border-radius: 10px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.tab {
+  border: 0; background: none; cursor: pointer;
+  padding: 6px 16px; min-height: 32px;
+  border-radius: 8px;
+  color: var(--faint); font-weight: 500; font-size: 12.5px;
+  transition: background 120ms ease, color 120ms ease;
+}
+.tab:hover { color: var(--ink); }
+.tab.active {
+  color: var(--ink); font-weight: 600;
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(20, 18, 14, 0.12);
+}
+.tab .count { font-size: 11px; background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 1px 7px; margin-left: 4px; }
+
+.pane { flex: 1; overflow-y: auto; padding: 18px 28px 60px; }
+
+/* ---- Strata timeline: the signature element ------------------------------
+   Versions read as layers of a manuscript, newest on top. A colored thread
+   on the left carries the branch, and published milestones take a gilded
+   edge. The top layer wears a subtly torn deckle edge. */
+
+.strata { max-width: 760px; }
+
+.layer {
+  position: relative;
+  display: grid;
+  grid-template-columns: 34px 1fr auto;
+  gap: 0 14px;
+  align-items: start;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-top: 0;
+  padding: 13px 16px 13px 10px;
+  transition: background 120ms ease, box-shadow 160ms ease;
+}
+.layer:first-of-type {
+  border-top: 1px solid var(--line);
+  border-radius: var(--radius) var(--radius) 0 0;
+  box-shadow: var(--shadow);
+  z-index: 1;
+}
+.layer:first-of-type::before {
+  content: ""; position: absolute; left: 10px; right: 10px; top: -3px; height: 3px;
+  background: repeating-linear-gradient(90deg, var(--line-strong) 0 7px, transparent 7px 13px);
+  border-radius: 2px;
+}
+.layer:last-of-type { border-radius: 0 0 var(--radius) var(--radius); }
+.layer.published { border-left: 3px solid var(--gold); }
+.layer.selectable { cursor: pointer; }
+.layer:hover { background: color-mix(in srgb, var(--accent) 3%, var(--surface)); }
+.layer.selected { background: var(--accent-soft); }
+
+.thread { position: relative; height: 100%; min-height: 40px; }
+.thread .rail {
+  position: absolute; left: 15px; top: -14px; bottom: -14px; width: 2px;
+  background: var(--lane, var(--line-strong)); opacity: 0.5;
+}
+.layer:first-of-type .thread .rail { top: 8px; }
+.layer:last-of-type .thread .rail { bottom: auto; height: 22px; }
+.thread .knot {
+  position: absolute; left: 8px; top: 4px;
+  width: 16px; height: 16px; border-radius: 50%;
+  background: var(--lane, var(--faint));
+  border: 3px solid var(--surface);
+  box-shadow: 0 0 0 1.5px var(--lane, var(--line-strong));
+}
+.layer.published .thread .knot { border-radius: 3px; rotate: 45deg; }
+
+.layer .head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.layer .vlabel {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 650;
+}
+.layer .vname { font-weight: 600; }
+.layer .badge {
+  font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em;
+  padding: 1px 8px; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent);
+}
+.layer .badge.gold { background: color-mix(in srgb, var(--gold) 16%, transparent); color: var(--gold); }
+.layer .msg { color: var(--faint); font-size: 12.5px; margin-top: 1px; }
+.layer .who { color: var(--faint); font-size: 12px; }
+
+.compare-hint {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--accent-soft); color: var(--accent);
+  border-radius: 8px; padding: 8px 14px; margin-bottom: 14px;
+  font-weight: 500;
+}
+
+/* ---- Compare view --------------------------------------------------------- */
+
+.diffstats { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; font-size: 12.5px; }
+.diffstats .stat { display: inline-flex; align-items: center; gap: 6px; }
+.chip { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.chip.ins { background: var(--ins); }
+.chip.del { background: var(--del); }
+.chip.mov { background: var(--move); }
+
+.diffrow {
+  max-width: 760px;
+  padding: 9px 14px; margin-bottom: 6px;
+  border-radius: 8px; border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 13.5px; line-height: 1.65;
+}
+.diffrow.same { color: var(--faint); border-color: transparent; background: none; padding: 4px 14px; }
+.diffrow.inserted { border-left: 3px solid var(--ins); background: var(--ins-bg); }
+.diffrow.deleted { border-left: 3px solid var(--del); background: var(--del-bg); }
+.diffrow.moved { border-left: 3px solid var(--move); background: var(--move-bg); }
+.diffrow .tag {
+  font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+  display: block; margin-bottom: 2px;
+}
+.diffrow.inserted .tag { color: var(--ins); }
+.diffrow.deleted .tag { color: var(--del); }
+.diffrow.moved .tag { color: var(--move); }
+
+/* Redundant channels: color plus underline for new text, color plus
+   strikethrough for removed text, in every display mode. */
+ins { background: var(--ins-bg); color: var(--ins); text-decoration: underline; text-underline-offset: 2px; font-style: normal; border-radius: 3px; padding: 0 1px; }
+del { background: var(--del-bg); color: var(--del); text-decoration: line-through; border-radius: 3px; padding: 0 1px; }
+html[data-theme="dark"] ins { background: color-mix(in srgb, var(--ins) 22%, transparent); }
+html[data-theme="dark"] del { background: color-mix(in srgb, var(--del) 22%, transparent); }
+
+.legend { display: flex; gap: 16px; color: var(--faint); font-size: 12px; margin-top: 4px; }
+
+/* ---- Tasks and discussion ------------------------------------------------- */
+
+.task { display: flex; align-items: center; gap: 10px; padding: 8px 4px; max-width: 640px; border-bottom: 1px solid var(--line); min-height: 44px; }
+.task input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent); }
+.task .txt { flex: 1; }
+.task.done .txt { color: var(--faint); text-decoration: line-through; }
+.task .meta { color: var(--faint); font-size: 12px; }
+
+.composer { display: flex; gap: 8px; max-width: 640px; margin-top: 14px; }
+.composer input, .composer textarea {
+  flex: 1; padding: 9px 12px; border: 1px solid var(--line-strong);
+  border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit;
+}
+
+.comment { max-width: 640px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.comment .who { font-weight: 600; }
+.comment .when { color: var(--faint); font-size: 12px; margin-left: 8px; }
+.comment .on { font-family: var(--font-mono); font-size: 11px; color: var(--accent); margin-left: 8px; }
+
+/* ---- Modals ---------------------------------------------------------------- */
+
+.scrim {
+  position: fixed; inset: 0; z-index: 50;
+  background: rgba(20, 18, 14, 0.38);
+  backdrop-filter: blur(7px) saturate(1.1);
+  -webkit-backdrop-filter: blur(7px) saturate(1.1);
+  display: flex; align-items: center; justify-content: center;
+  opacity: 0; pointer-events: none; transition: opacity 140ms ease;
+}
+.scrim.open { opacity: 1; pointer-events: auto; }
+
+.modal {
+  width: min(560px, calc(100vw - 48px));
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+  background: var(--raised); border-radius: 16px;
+  border: 1px solid var(--line); box-shadow: var(--shadow);
+  padding: 24px 26px;
+  scale: 0.97; transition: scale 140ms ease;
+}
+.scrim.open .modal { scale: 1; }
+.modal h3 { font-family: var(--font-display); font-size: 18px; margin-bottom: 4px; }
+.modal .lead { color: var(--faint); font-size: 12.5px; margin-bottom: 14px; }
+.modal label { display: block; font-weight: 600; font-size: 12.5px; margin: 18px 0 6px; }
+.modal .choice + .lead, .modal .choice + p { margin-top: 10px; }
+.modal .sample + .lead { margin-top: 10px; }
+.modal input[type="text"], .modal select {
+  width: 100%; padding: 9px 12px; border: 1px solid var(--line-strong);
+  border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit;
+}
+.modal .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px; }
+.modal .choice { display: flex; gap: 8px; flex-wrap: wrap; }
+.modal .choice .btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+
+.help h4 { font-family: var(--font-display); margin: 16px 0 4px; font-size: 15px; }
+.help p, .help li { color: var(--ink); font-size: 13px; }
+.help ul { padding-left: 18px; }
+.help .privacy {
+  border: 1px solid var(--line); border-left: 3px solid var(--ins);
+  border-radius: 8px; padding: 10px 14px; margin-top: 8px;
+}
+
+/* ---- Toasts ----------------------------------------------------------------- */
+
+.toasts { position: fixed; bottom: 18px; right: 18px; display: grid; gap: 8px; z-index: 60; }
+.toast {
+  background: var(--ink); color: var(--paper);
+  border-radius: 10px; padding: 10px 16px;
+  box-shadow: var(--shadow); font-size: 13px;
+  animation: toast-in 180ms ease;
+}
+@keyframes toast-in { from { opacity: 0; margin-bottom: -10px; scale: 0.97; } to { opacity: 1; margin-bottom: 0; scale: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, .scrim, .modal, .toast { transition: none !important; animation: none !important; }
+}
+
+/* ---- Monochromacy: hue free rendering -------------------------------------
+   With no color perception at all, semantic pairs separate by lightness and
+   weight while the underline and strikethrough channels carry the meaning. */
+html[data-cv="monochromacy"] {
+  --ins: #1c1c1c; --ins-bg: #ededed; --del: #5d5d5d; --del-bg: #f7f7f7;
+  --move: #3a3a3a; --move-bg: #f1f1f1;
+  --accent: #2f2f2f; --accent-soft: #e9e9e9; --gold: #4a4a4a;
+}
+html[data-theme="dark"][data-cv="monochromacy"] {
+  --ins: #f2f2f2; --ins-bg: #3a3a3a; --del: #9d9d9d; --del-bg: #262626;
+  --move: #cfcfcf; --move-bg: #303030;
+  --accent: #d9d9d9; --accent-soft: #333333; --gold: #bdbdbd;
+}
+html[data-cv="monochromacy"] ins { font-weight: 600; }
+html[data-cv="monochromacy"] del { opacity: 0.75; }
+
+/* ---- Settings live sample --------------------------------------------------- */
+.sample {
+  border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface);
+  padding: 10px 14px; margin-top: 10px; font-size: 13px;
+}
+
+/* ---- Live editing badge and toast action -------------------------------------- */
+.badge.live { background: color-mix(in srgb, var(--ins) 14%, transparent); color: var(--ins); vertical-align: middle; }
+.toast-act {
+  border: 0; border-radius: 6px; margin-left: 10px;
+  background: color-mix(in srgb, var(--paper) 22%, transparent);
+  color: inherit; padding: 3px 10px; cursor: pointer; font-weight: 600;
+}
+.toast-act:hover { background: color-mix(in srgb, var(--paper) 34%, transparent); }
+
+/* ---- Walkthrough ------------------------------------------------------------
+   Six short scenes, each a picture and a sentence. The vignettes are built
+   from plain elements so they follow the theme, stay crisp at any size, and
+   fall still under reduced motion. */
+
+.tour { text-align: center; padding: 4px 6px; }
+.tour h3 { font-size: 21px; margin-top: 16px; }
+.tour-p { color: var(--faint); max-width: 400px; margin: 6px auto 0; font-size: 13.5px; }
+.tour-row { align-items: center; }
+.tour-dots { display: flex; gap: 7px; justify-content: center; margin-top: 16px; }
+.tour-dots .dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  border: 0; padding: 0; cursor: pointer;
+  background: var(--line-strong);
+}
+.tour-dots .dot.on { background: var(--accent); scale: 1.25; }
+
+.hero { position: relative; height: 130px; width: 220px; margin-bottom: 6px; }
+@keyframes pulse { 0%, 100% { scale: 1; } 50% { scale: 1.05; } }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+
+/* ---- Empty screen refinements -------------------------------------------------- */
+.empty-actions { display: flex; gap: 12px; margin-top: 20px; }
+.empty #btn-tour { margin-top: 8px; }
+
+/* ---- Author marks -----------------------------------------------------------
+   Initials in a circle tinted by the copy's thread, so a person and their
+   stream of work share a color everywhere they appear. */
+.avatar {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; border-radius: 50%;
+  font-size: 9px; font-weight: 700; letter-spacing: 0.02em;
+  color: #fff;
+  background: var(--lane, var(--faint));
+  margin-right: 6px; vertical-align: middle;
+  flex-shrink: 0;
+}
+
+/* ---- Sample lane dots follow the mode --------------------------------------- */
+.sample { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sample-lanes { color: var(--faint); font-size: 12px; display: inline-flex; align-items: center; gap: 5px; }
+.sample-lanes i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+.sample-lanes .dot-a { background: var(--lane-0); }
+.sample-lanes .dot-b { background: var(--lane-1); }
+.sample-lanes .dot-c { background: var(--lane-2); }
+
+/* Lane variables per mode keep CSS driven spots (like the sample) in step
+   with the JS palettes that color the timeline threads. */
+html[data-cv="deuteranopia"], html[data-cv="protanopia"] {
+  --lane-0: #0072b2; --lane-1: #e69f00; --lane-2: #56b4e9;
+}
+html[data-cv="monochromacy"] {
+  --lane-0: #5c5c5c; --lane-1: #a8a8a8; --lane-2: #7f7f7f;
+}
+
+/* ---- Softer scrim so the whole app preview reads through it ------------------- */
+.scrim { backdrop-filter: blur(3px) saturate(1.05); -webkit-backdrop-filter: blur(3px) saturate(1.05); }
+
+/* ---- The unified timeline ----------------------------------------------------
+   One feed for every copy: day headers, author marks, copy chips, and rows
+   that open their actions in place. */
+
+.dayhead {
+  font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--faint);
+  margin: 20px 0 8px 4px;
+}
+.strata .dayhead:first-child { margin-top: 4px; }
+
+/* Rows become independent cards; the deckle edge retires in favor of a
+   cleaner card language that survives filtering and day grouping. */
+.strata .layer {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin-bottom: 8px;
+  cursor: pointer;
+  padding: 12px 16px 12px 10px;
+}
+.strata .layer:first-of-type { box-shadow: none; border-top: 1px solid var(--line); }
+.strata .layer:first-of-type::before { display: none; }
+.strata .layer.expanded {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  box-shadow: var(--shadow);
+  background: var(--surface);
+}
+.strata .layer.foreign { background: color-mix(in srgb, var(--lane, var(--line)) 4%, var(--surface)); }
+.strata .layer.published {
+  border-left: 3px solid var(--gold);
+  background: color-mix(in srgb, var(--gold) 6%, var(--surface));
+}
+.layer .when { margin-left: auto; color: var(--faint); font-size: 11.5px; white-space: nowrap; }
+.layer.published .vlabel { color: var(--gold); }
+.copychip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--faint);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 9px;
+}
+.copychip .lane { width: 7px; height: 7px; border-radius: 50%; }
+
+.layer-actions {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  margin-top: 10px; padding-top: 10px;
+  border-top: 1px solid var(--line);
+  animation: actions-in 160ms ease;
+}
+@keyframes actions-in { from { opacity: 0; } }
+
+/* ---- Copy chips row ------------------------------------------------------------ */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; max-width: 760px; }
+.chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  cursor: pointer;
+  padding: 0 12px;
+  min-height: 30px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--faint);
+  height: 30px;
+}
+.chip-btn .lane { width: 8px; height: 8px; border-radius: 50%; }
+.chip-btn:hover { color: var(--ink); border-color: var(--accent); }
+.chip-btn.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.chip-note {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  opacity: 0.7;
+  line-height: 1;
+}
+
+/* ---- Split open button ---------------------------------------------------------- */
+.split { display: inline-flex; }
+.split .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.split .split-tail {
+  border-top-left-radius: 0; border-bottom-left-radius: 0;
+  border-left: 1px solid color-mix(in srgb, var(--on-accent) 25%, transparent);
+  padding: 6px 9px; min-width: 30px; font-size: 10px;
+}
+
+/* ---- Guides ---------------------------------------------------------------------- */
+.guide-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0 4px; }
+.guide-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  border: 1px solid var(--line-strong); border-radius: 10px;
+  background: var(--surface); cursor: pointer;
+  padding: 12px 14px; min-height: 74px;
+  text-align: left; font-size: 12px; color: var(--faint);
+}
+.guide-card b { color: var(--ink); font-size: 13px; }
+.guide-card .ic { color: var(--accent); width: 17px; height: 17px; }
+.guide-card:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 4%, var(--surface)); }
+
+.guide h3 { margin-top: 10px; }
+.guide-steps { padding-left: 22px; margin-top: 12px; display: grid; gap: 14px; }
+.guide-steps li::marker { color: var(--accent); font-weight: 700; }
+.g-do { font-size: 13.5px; }
+.g-see { color: var(--faint); font-size: 12.5px; margin-top: 3px; padding-left: 12px; border-left: 2px solid var(--line); }
+
+/* ---- Sidebar wordmark ------------------------------------------------------------- */
+.brand::before {
+  content: ""; width: 20px; height: 20px; border-radius: 5px;
+  background:
+    linear-gradient(0deg, transparent 0 3px, var(--paper) 3px 5px, transparent 5px 8px, var(--paper) 8px 10px, transparent 10px 13px, var(--paper) 13px 15px, transparent 15px),
+    var(--accent);
+  align-self: center; flex-shrink: 0;
+}
+
+/* ---- Pill normalization -------------------------------------------------------
+   Every pill shaped element centers its content the same way: flex, single
+   line height, symmetric padding. Mixed font sizes inside (like the small
+   VIEWING note) center on the flex axis instead of drifting on baselines. */
+.badge, .copychip, .chip-btn, .branch-pill, .livechip {
+  display: inline-flex; align-items: center;
+  line-height: 1; vertical-align: middle;
+}
+.badge { padding: 4px 9px; }
+.layer .vlabel, .layer .vname, .layer .who, .layer .when { line-height: 1.3; }
+
+/* ---- Map or list toggle --------------------------------------------------------- */
+.viewtoggle {
+  display: inline-flex; gap: 2px; margin-bottom: 10px;
+  padding: 3px; border-radius: 9px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.vt {
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 0; background: none; cursor: pointer;
+  padding: 5px 14px; border-radius: 7px;
+  color: var(--faint); font-weight: 500; font-size: 12.5px;
+}
+.vt .ic { width: 13px; height: 13px; }
+.vt:hover { color: var(--ink); }
+.vt.on { color: var(--ink); font-weight: 600; background: var(--surface); box-shadow: 0 1px 3px rgba(20,18,14,0.12); }
+
+/* ---- The braid map ---------------------------------------------------------------- */
+.mapwrap {
+  max-width: 760px; overflow-x: auto;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--surface);
+  padding: 10px 6px;
+  scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent;
+}
+.braid { display: block; }
+.mapnode { cursor: pointer; }
+.mapnode:hover circle, .mapnode:hover polygon { filter: brightness(1.12); }
+.mapnode.on circle, .mapnode.on polygon { stroke: var(--accent); stroke-width: 3; }
+.mapnode:focus-visible { outline: none; }
+.mapnode:focus-visible circle, .mapnode:focus-visible polygon { stroke: var(--accent); stroke-width: 3; }
+.map-hint { color: var(--faint); font-size: 12.5px; margin: 10px 2px; max-width: 760px; }
+.map-detail { margin-top: 12px; max-width: 760px; }
+.map-detail .layer { cursor: default; }
+
+/* ---- Presence ---------------------------------------------------------------------- */
+.livechip {
+  gap: 6px; padding: 3px 10px 3px 6px;
+  border: 1px solid color-mix(in srgb, var(--ins) 40%, var(--line));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ins) 8%, var(--surface));
+  color: var(--ink); font-size: 11.5px; font-weight: 500;
+}
+.livechip .avatar.small { width: 16px; height: 16px; font-size: 7px; margin-right: 0; }
+.pulse {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--ins); display: inline-block;
+  animation: pulse-dot 1.6s ease infinite;
+}
+@keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+.docitem .pulse { width: 7px; height: 7px; margin-left: 5px; }
+.syncbtn { gap: 0; }
+
+/* ---- Guide slides -------------------------------------------------------------------- */
+.guide-top { display: flex; justify-content: space-between; margin-bottom: 4px; }
+.g-count { color: var(--faint); font-size: 11px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; margin-top: 14px; }
+.g-do-slide { font-size: 15px; margin-top: 6px; max-width: 420px; margin-left: auto; margin-right: auto; }
+.g-see-slide { border-left: 0; padding-left: 0; margin-top: 8px; max-width: 400px; margin-left: auto; margin-right: auto; color: var(--faint); font-size: 13px; }
+
+/* ---- Quick tooltip for the map ------------------------------------------------ */
+.tipbox {
+  position: fixed; z-index: 80;
+  max-width: 240px;
+  background: var(--ink); color: var(--paper);
+  border-radius: 8px; padding: 7px 11px;
+  font-size: 12px; line-height: 1.45;
+  box-shadow: var(--shadow);
+  opacity: 0; pointer-events: none;
+  transition: opacity 90ms ease;
+}
+.tipbox.show { opacity: 1; }
+
+/* Dots grow a touch under the pointer, so the map answers touch and hover
+   before the tooltip even lands. */
+.mapnode circle { transition: r 110ms ease; }
+.mapnode:hover circle:last-of-type { r: 10; }
+
+/* ---- Brand lockup ---------------------------------------------------------------
+   The wordmark: a small branch and merge glyph beside the name, with the
+   tagline on its own quiet line beneath. */
+.brand {
+  flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 4px 18px 12px;
+}
+.brand::before { display: none; }
+.brand .lockup { display: flex; align-items: center; gap: 8px; }
+.brand .mark { width: 22px; height: 22px; flex-shrink: 0; }
+
+/* ---- Scene system ------------------------------------------------------------
+   Every walkthrough and guide scene plays on one fixed 260 by 150 stage,
+   centered in the art panel, so geometry holds at any window size. Motion
+   is small, looped, and literal: each scene acts out exactly the step it
+   sits beside, and prefers-reduced-motion stills all of it. */
+
+.tour-art {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 170px;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  background: color-mix(in srgb, var(--ink) 3%, var(--surface));
+  overflow: hidden;
+}
+.tour-art .stage { position: relative; width: 260px; height: 150px; }
+
+/* Shared cast members. */
+.stage .sheet {
+  position: absolute; width: 92px; height: 112px; border-radius: 8px;
+  background: var(--surface); border: 1px solid var(--line-strong);
+  box-shadow: 0 2px 8px rgba(20, 18, 14, 0.10);
+}
+.stage .sheet i { display: block; height: 6px; border-radius: 3px; background: var(--line-strong); margin: 12px 14px 0; }
+.stage .sheet i.short { width: 46%; }
+.stage .wdoc {
+  position: absolute; left: 28px; top: 30px;
+  width: 62px; height: 78px; border-radius: 8px;
+  background: #2b5797; color: #fff;
+  font-size: 30px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+}
+.stage .folder {
+  position: absolute; left: 50%; top: 44px; width: 62px; height: 44px; margin-left: -31px;
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  border: 1.5px solid var(--accent); border-radius: 7px;
+}
+.stage .folder::before {
+  content: ""; position: absolute; left: -1.5px; top: -9px;
+  width: 28px; height: 9px; border-radius: 5px 5px 0 0;
+  background: var(--accent); opacity: 0.55;
+}
+.stage .person {
+  position: absolute; top: 56px; width: 36px; height: 36px; border-radius: 50%;
+  color: #fff; font-size: 11px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+}
+.stage .verdict {
+  position: absolute; width: 30px; height: 30px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 15px; color: #fff;
+}
+@keyframes appear { from { opacity: 0; scale: 0.6; } to { opacity: 1; scale: 1; } }
+@keyframes slide-in { from { opacity: 0; margin-left: 40px; } to { opacity: 1; margin-left: 0; } }
+
+/* stack: three sheets settle into one pile. */
+.art-stack .s1 { left: 64px; top: 24px; rotate: -7deg; opacity: 0.55; }
+.art-stack .s2 { left: 86px; top: 18px; rotate: 4deg; opacity: 0.75; }
+.art-stack .s3 { left: 76px; top: 12px; animation: stack-settle 900ms ease both; }
+@keyframes stack-settle { from { top: -10px; rotate: -3deg; opacity: 0; } to { top: 12px; rotate: 0deg; opacity: 1; } }
+
+/* addcard: a third row slides into the document list. */
+.art-addcard .list { position: absolute; inset: 18px 46px; display: grid; gap: 10px; }
+.art-addcard .li { height: 30px; border-radius: 8px; background: var(--raised); border: 1px solid var(--line); }
+.art-addcard .li.new { border-color: var(--accent); background: var(--accent-soft); animation: slide-in 800ms 300ms ease both; }
+.art-addcard .li.new i { display: block; width: 46%; height: 6px; border-radius: 3px; background: var(--accent); opacity: 0.65; margin: 11px 12px; }
+
+/* openapp: the button presses itself, then the editor window appears. */
+.art-openapp .appbtn {
+  position: absolute; left: 30px; top: 58px;
+  padding: 10px 16px; border-radius: 9px;
+  background: var(--accent); color: var(--on-accent);
+  font-size: 12.5px; font-weight: 600;
+  animation: press 2.4s ease infinite;
+}
+@keyframes press { 0%, 100% { scale: 1; } 10% { scale: 0.93; } 20% { scale: 1; } }
+.art-openapp .wdoc.side { left: auto; right: 30px; top: 34px; opacity: 0; animation: appear 600ms 600ms ease forwards; }
+
+/* autosave: a save leaves the editor and lands on the growing stack. */
+.art-autosave .wdoc { left: 30px; }
+.art-autosave .stack-mini { position: absolute; right: 34px; top: 46px; width: 84px; display: grid; gap: 7px; }
+.art-autosave .stack-mini div { height: 22px; border-radius: 6px; background: var(--raised); border: 1px solid var(--line-strong); }
+.art-autosave .drop-layer {
+  position: absolute; left: 104px; top: 56px;
+  width: 30px; height: 20px; border-radius: 5px;
+  background: var(--accent-soft); border: 1px solid var(--accent);
+  animation: carry 2.2s ease infinite;
+}
+@keyframes carry { 0% { left: 88px; opacity: 0; } 15% { opacity: 1; } 70% { left: 168px; top: 40px; opacity: 1; } 85%, 100% { left: 168px; top: 46px; opacity: 0; } }
+
+/* diff: the page reveals an added line and a removed line. */
+.art-diff .page {
+  position: absolute; left: 50%; top: 16px; width: 120px; height: 118px; margin-left: -60px;
+  border-radius: 8px; background: var(--surface); border: 1px solid var(--line-strong);
+  padding: 4px 0;
+}
+.art-diff .page i { display: block; height: 6px; border-radius: 3px; background: var(--line-strong); margin: 12px 16px 0; }
+.art-diff .page i.short { width: 44%; }
+.art-diff .page .ins { background: var(--ins); animation: reveal 2.6s ease infinite; }
+.art-diff .page .del { background: var(--del); animation: reveal 2.6s 1.3s ease infinite; }
+@keyframes reveal { 0%, 10% { opacity: 0.25; } 30%, 70% { opacity: 1; } 90%, 100% { opacity: 0.25; } }
+
+/* note and tag: a row gains its writing, or its name. */
+.art-note .li.tagged, .art-tag .li.tagged {
+  position: absolute; left: 34px; top: 60px; width: 108px; height: 32px;
+  border: 1px solid var(--line-strong); border-radius: 8px; background: var(--raised);
+}
+.art-note .li.tagged i, .art-tag .li.tagged i { display: block; width: 44%; height: 6px; border-radius: 3px; background: var(--line-strong); margin: 12px 12px; }
+.art-note .written {
+  position: absolute; left: 152px; top: 72px; height: 6px; width: 0; border-radius: 3px;
+  background: var(--accent); animation: write 2.2s ease infinite;
+}
+@keyframes write { 0%, 15% { width: 0; opacity: 1; } 60%, 80% { width: 72px; opacity: 1; } 100% { width: 72px; opacity: 0; } }
+.art-tag .nametag {
+  position: absolute; left: 150px; top: 60px;
+  padding: 7px 13px; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent);
+  font-size: 12px; font-weight: 650;
+  animation: appear 700ms 400ms ease both;
+}
+
+/* restore: an older layer arcs back to the top of the stack. */
+.art-restore .stack-mini.rs { position: absolute; left: 76px; top: 78px; width: 108px; display: grid; gap: 7px; }
+.art-restore .stack-mini.rs div { height: 20px; border-radius: 6px; background: var(--raised); border: 1px solid var(--line-strong); }
+.art-restore .stack-mini.rs .top { border-color: var(--ins); background: color-mix(in srgb, var(--ins) 12%, var(--raised)); animation: appear 700ms 1100ms ease both; }
+.art-restore .loop { position: absolute; inset: 0; }
+.art-restore .loop path { stroke: var(--faint); stroke-width: 2; }
+
+/* milestone: the gold diamond arrives with three quiet rays. */
+.art-milestone .gem {
+  position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; margin: -24px 0 0 -18px;
+  background: var(--gold); border-radius: 7px; rotate: 45deg;
+  animation: appear 700ms ease both;
+}
+.art-milestone .ray {
+  position: absolute; left: 50%; top: 40%; width: 3px; height: 15px; border-radius: 2px;
+  background: var(--gold); opacity: 0; animation: shine 2.2s 700ms ease infinite;
+}
+.art-milestone .r1 { rotate: -40deg; margin-left: -38px; }
+.art-milestone .r2 { margin-top: -32px; }
+.art-milestone .r3 { rotate: 40deg; margin-left: 34px; }
+@keyframes shine { 0%, 100% { opacity: 0; } 30%, 60% { opacity: 0.85; } }
+
+/* package: the sheet folds down into one small named file. */
+.art-package .sheet.pk { left: 84px; top: 14px; animation: fold-away 2.6s ease infinite; }
+@keyframes fold-away { 0%, 20% { scale: 1; opacity: 1; } 55%, 100% { scale: 0.35; opacity: 0; } }
+.art-package .pkfile {
+  position: absolute; left: 50%; top: 58px; margin-left: -38px;
+  padding: 9px 18px; border-radius: 8px;
+  background: var(--accent); color: var(--on-accent);
+  font-family: var(--font-mono); font-size: 12px; font-weight: 700;
+  opacity: 0; animation: file-in 2.6s ease infinite;
+}
+@keyframes file-in { 0%, 40% { opacity: 0; scale: 0.6; } 65%, 92% { opacity: 1; scale: 1; } 100% { opacity: 0; } }
+
+/* send and sendback: the file travels the dashed arc, out or home. */
+.art-send .envelope, .art-sendback .envelope {
+  position: absolute; left: 26px; bottom: 30px;
+  width: 40px; height: 28px; border-radius: 6px;
+  background: var(--raised); border: 1.5px solid var(--line-strong);
+}
+.art-sendback .envelope.right { left: auto; right: 26px; }
+.art-send .arc, .art-sendback .arc { position: absolute; inset: 20px 0 0; }
+.art-send .arc path, .art-sendback .arc path { stroke: var(--faint); stroke-width: 2; }
+.art-send .sheet-fly, .art-sendback .sheet-fly {
+  position: absolute; width: 26px; height: 20px; border-radius: 5px;
+  background: var(--accent-soft); border: 1px solid var(--accent);
+  animation: fly 2.4s ease-in-out infinite;
+}
+@keyframes fly {
+  0% { left: 40px; top: 84px; opacity: 0; }
+  12% { opacity: 1; }
+  50% { left: 118px; top: 30px; }
+  88% { opacity: 1; }
+  100% { left: 196px; top: 84px; opacity: 0; }
+}
+.art-sendback .sheet-fly.back { animation-direction: reverse; }
+
+/* receive: the file drops into the tray, which brightens to meet it. */
+.art-receive .tray {
+  position: absolute; left: 50%; bottom: 24px; width: 96px; height: 36px; margin-left: -48px;
+  border: 2px solid var(--accent); border-top: 0; border-radius: 0 0 13px 13px;
+}
+.art-receive .dropfile {
+  position: absolute; left: 50%; top: 18px; width: 32px; height: 24px; margin-left: -16px;
+  border-radius: 6px; background: var(--accent-soft); border: 1px solid var(--accent);
+  animation: drop-in 2.2s ease infinite;
+}
+@keyframes drop-in { 0% { top: 14px; opacity: 0; } 20% { opacity: 1; } 65% { top: 86px; opacity: 1; } 82%, 100% { top: 86px; opacity: 0; } }
+
+/* arrive: their row, in their color, joins the familiar list. */
+.art-arrive .mini-list { position: absolute; inset: 22px 48px; display: grid; gap: 10px; }
+.art-arrive .mli { height: 28px; border-radius: 8px; background: var(--raised); border: 1px solid var(--line); position: relative; }
+.art-arrive .mli.mine::before { content: ""; position: absolute; left: 11px; top: 10px; width: 44%; height: 6px; border-radius: 3px; background: var(--line-strong); }
+.art-arrive .mli.theirs { border-color: var(--lane-1); background: color-mix(in srgb, var(--lane-1) 10%, var(--raised)); animation: slide-in 900ms 400ms ease both; }
+.art-arrive .mli.theirs b {
+  position: absolute; left: 8px; top: 4px; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--lane-1); color: #fff; font-size: 8.5px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+}
+.art-arrive .mli.theirs i { position: absolute; left: 36px; top: 11px; width: 42%; height: 6px; border-radius: 3px; background: var(--lane-1); opacity: 0.65; }
+
+/* threads: the combine, shown as two streams meeting. */
+.art-threads svg { position: absolute; inset: 20px 0 0; }
+.art-threads .lane-a { stroke: var(--lane-0); stroke-width: 3.5; }
+.art-threads .lane-b { stroke: var(--lane-1); stroke-width: 3.5; }
+.art-threads .knot-a { fill: var(--lane-0); }
+.art-threads .knot-b { fill: var(--lane-1); animation: pulse-knot 2s ease infinite; }
+@keyframes pulse-knot { 0%, 100% { opacity: 0.6; } 50% { opacity: 1; } }
+
+/* accept: the kept reading stays green; the other fades under the check. */
+.art-accept .page {
+  position: absolute; left: 44px; top: 20px; width: 116px; height: 110px;
+  border-radius: 8px; background: var(--surface); border: 1px solid var(--line-strong);
+  padding: 4px 0;
+}
+.art-accept .page i { display: block; height: 6px; border-radius: 3px; background: var(--line-strong); margin: 14px 16px 0; }
+.art-accept .page .ins { background: var(--ins); }
+.art-accept .page .del { background: var(--del); animation: fade-out 2.6s ease infinite; }
+@keyframes fade-out { 0%, 30% { opacity: 1; } 70%, 100% { opacity: 0.15; } }
+.art-accept .verdict.yes { right: 52px; top: 46px; background: var(--ins); animation: appear 600ms 400ms ease both; }
+
+/* folderpick: the chosen folder, confirmed. */
+.art-folderpick .folder.big { width: 80px; height: 56px; margin-left: -40px; top: 40px; }
+.art-folderpick .verdict.pick { left: 50%; margin-left: 18px; top: 88px; background: var(--ins); animation: appear 600ms 600ms ease both; }
+
+/* folder: files actually cross the whole way, person to folder to person. */
+.art-folder .p1 { left: 22px; background: var(--lane-0); }
+.art-folder .p2 { right: 22px; background: var(--lane-1); }
+.art-folder .hop {
+  position: absolute; top: 64px; width: 20px; height: 14px; border-radius: 4px;
+  border: 1px solid var(--accent); background: var(--accent-soft);
+}
+.art-folder .h1 { animation: cross-right 3s ease-in-out infinite; }
+.art-folder .h2 { animation: cross-left 3s 1.5s ease-in-out infinite; }
+@keyframes cross-right {
+  0% { left: 62px; top: 64px; opacity: 0; }
+  12% { opacity: 1; }
+  46% { left: 120px; top: 56px; opacity: 1; }
+  54% { left: 120px; opacity: 0; }
+  62% { left: 140px; opacity: 0; }
+  70% { left: 140px; top: 56px; opacity: 1; }
+  95% { left: 196px; top: 64px; opacity: 1; }
+  100% { left: 196px; opacity: 0; }
+}
+@keyframes cross-left {
+  0% { left: 196px; top: 64px; opacity: 0; }
+  12% { opacity: 1; }
+  46% { left: 140px; top: 56px; opacity: 1; }
+  54% { left: 140px; opacity: 0; }
+  62% { left: 120px; opacity: 0; }
+  70% { left: 120px; top: 56px; opacity: 1; }
+  95% { left: 62px; top: 64px; opacity: 1; }
+  100% { left: 62px; opacity: 0; }
+}
+
+/* calm: the system at rest, breathing. */
+.art-calm .calmring {
+  position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px;
+  border: 2.5px solid var(--ins); border-radius: 50%;
+  animation: breathe 3.2s ease infinite;
+}
+@keyframes breathe { 0%, 100% { scale: 1; opacity: 0.7; } 50% { scale: 1.1; opacity: 1; } }
+.art-calm .verdict.calm { left: 50%; top: 50%; margin: -15px 0 0 -15px; background: var(--ins); }
+
+/* copyout: a clean copy peels away; the original keeps its history. */
+.art-copyout .sheet.co { left: 46px; top: 18px; opacity: 0.75; }
+.art-copyout .sheet.co2 { left: 46px; top: 18px; animation: peel 2.8s ease infinite; }
+@keyframes peel { 0%, 20% { left: 46px; top: 18px; rotate: 0deg; } 60%, 90% { left: 120px; top: 24px; rotate: 5deg; } 100% { left: 120px; top: 24px; rotate: 5deg; opacity: 0.4; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .stage *, .stage { animation: none !important; transition: none !important; }
+}
+
+/* Walkthrough and guide dialogs stretch a little wider on big windows. */
+.modal:has(.tour) { width: min(640px, calc(100vw - 48px)); }

@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+title: Docuherence
+message: If you refer to this software, please cite it as below.
+type: software
+authors:
+  - family-names: Roy
+    given-names: Abhik
+    orcid: https://orcid.org/0000-0002-8815-6236
+repository-code: https://github.com/drabhikroy/docuherence
+abstract: >-
+  Local, private version history and collaboration for Word documents. Records a
+  version on every save, compares any two versions word by word without relying
+  on Track Changes, keeps parallel work in separate copies, and combines them
+  into one document with disagreements written as native Word tracked changes.
+  Collaboration travels by single file or shared folder, with no server, no
+  account, and no network code.
+keywords:
+  - version control
+  - document collaboration
+  - docx
+  - local first
+  - privacy
+license: PolyForm-Noncommercial-1.0.0
+version: 0.10.0
+date-released: '2026-07-20'
