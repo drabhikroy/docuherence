@@ -6,6 +6,8 @@ Version history and collaboration for Word documents, kept entirely on your own 
 
 Hosted services such as Simul Docs do this on their servers. Docuherence does it on your machine. There is no account, no server, and no network code anywhere in the application. Your documents and their entire history live in a folder you own.
 
+![The Docuherence home screen, showing the document list and the three step start](docs/screenshot-home.png)
+
 ## Why this exists
 
 Word has Track Changes, and Track Changes is a poor memory. It records what someone marked, not what actually happened, and it says nothing at all about the save from last Tuesday that quietly replaced a paragraph. The usual workaround is a folder of files named `report_final_v3_JG_edits.docx`, which is a version control system operated by hand and by hope.
@@ -17,6 +19,8 @@ Version control solved this problem decades ago, but the tools that solved it we
 **Records versions automatically.** Add any .docx file, press Open to edit, and work normally. Each save becomes a version with your name and the time. Identical saves are skipped. Nothing needs to be saved into the application, ever.
 
 **Shows the document as a picture.** The default view is a map: each copy of the document is a colored stream flowing through time, each version a dot colored by the person who saved it, each combine two streams meeting, each milestone a gold diamond. Every dot is a button that opens that version with its actions. A plain list sits one toggle away.
+
+![The braid map, showing Main and a collaborator's copy as two streams over six days](docs/screenshot-map.png)
 
 **Compares any two versions, word by word.** Comparison reads the document XML directly, so changes appear even when Track Changes was switched off. Added text is underlined, removed text struck through, moved paragraphs marked as moved.
 
