@@ -19,6 +19,11 @@ const state = {
   expandedId: null,      // version row opened for its actions
   timelineView: 'map',   // 'map' braid or 'list' cards
   copyFilter: 'all',     // which copy the feed shows
+  doc: null,             // the document model behind the canvas
+  docFingerprint: '',    // the file the model was built from
+  docLoading: false,
+  pending: new Map(),    // block index to edited text, not yet recorded
+  saving: false,
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -52,22 +57,34 @@ function icon(name) {
   return `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 }
 
-// Thread palettes per color vision mode. The default set is Okabe and Ito;
-// deutan and protan vision lean on the blue to orange axis; tritan vision
-// avoids blue against green and leans on red against green; monochromacy
-// separates by lightness alone. Switching modes therefore recolors the
-// whole timeline and every author mark, not just the comparison view.
+// Stream palettes, one set per color vision setting and per theme. These
+// values are generated from standards/color.mjs, which is where they are
+// solved and where the audit checks them; editing them here would put the
+// interface out of step with the check that clears it.
 const LANE_SETS = {
-  default: ['#0072b2', '#e69f00', '#009e73', '#cc79a7', '#56b4e9', '#d55e00', '#8a7500'],
-  deuteranopia: ['#0072b2', '#e69f00', '#56b4e9', '#9a6a00', '#003d61', '#f2c14e', '#6d5200'],
-  protanopia: ['#0072b2', '#e69f00', '#56b4e9', '#9a6a00', '#003d61', '#f2c14e', '#6d5200'],
-  tritanopia: ['#c23b22', '#1d8348', '#7b241c', '#52be80', '#943126', '#145a32', '#e59866'],
-  monochromacy: ['#5c5c5c', '#a8a8a8', '#7f7f7f', '#c9c9c9', '#404040', '#919191', '#6d6d6d'],
-};
+  dark_standard: ["#0072b2","#e69f00","#009e73","#cc79a7","#56b4e9","#d55e00","#8a7500"],
+  dark_deuteranopia: ["#0072b2","#e69f00","#56b4e9","#9a6a00","#00486e","#f2c14e","#6d5200"],
+  dark_protanopia: ["#006fb2","#f0a500","#63b6e8","#8a6b1f","#003f60","#ffd166","#5c4a14"],
+  dark_tritanopia: ["#e63107","#16f182","#ff8675","#08b56a","#935f57","#017b41","#dec5b6"],
+  dark_monochromacy: ["#6a6a6a","#c0c0c0","#949494","#eeeeee","#7f7f7f","#d7d7d7","#aaaaaa"],
+  light_standard: ["#0290df","#bd8205","#0aa176","#b80082","#04628b","#9e4505","#4b3f02"],
+  light_deuteranopia: ["#0290df","#bd8205","#04628b","#7c5501","#00314d","#473506","#817a6a"],
+  light_protanopia: ["#018fe3","#bd8207","#006591","#7a5b01","#013450","#4b3702","#837d6d"],
+  light_tritanopia: ["#e63107","#05a054","#9e0102","#00663a","#55120b","#02381b","#b48364"],
+  light_monochromacy: ["#242424","#636363","#424242","#868686","#333333","#747474","#525252"],};
 
+// The set in force right now. Streams are colored differently on paper than
+// on a dark field because a color solved against one background falls below
+// the contrast a meaningful graphic needs against the other.
+function lanePalette() {
+  const root = document.documentElement;
+  const theme = root.dataset.theme === 'light' ? 'light' : 'dark';
+  const mode = root.dataset.cv || 'standard';
+  return LANE_SETS[`${theme}_${mode}`] || LANE_SETS[`${theme}_standard`];
+}
 
 // The primary button carries the name of the editor the person actually
-// uses; with no choice made it stays the familiar "Word".
+// uses; with no choice made it stays the familiar Word.
 function editorName() {
   const id = state.settings.editor;
   const found = (state.editors || []).find(e => e.id === id);
@@ -112,11 +129,10 @@ function displayBranch(name, selfAuthor = '') {
 
 // One color per person, everywhere, forever. The color comes from a stable
 // hash of the name, so the same collaborator wears the same color across
-// documents, sessions, and machines with no registry to sync, and the
-// palette follows the active color vision mode. Streams keep their own
-// colors for copies; dots and author marks answer the question of who.
+// documents, sessions, and machines with no registry to keep in step, and
+// the palette follows the active color vision setting and theme.
 function authorColor(name) {
-  const palette = LANE_SETS[document.documentElement.dataset.cv] || LANE_SETS.default;
+  const palette = lanePalette();
   const s = String(name || '?').toLowerCase().trim();
   let h = 5381;
   for (let i = 0; i < s.length; i++) h = (((h << 5) + h) + s.charCodeAt(i)) >>> 0;
@@ -134,7 +150,7 @@ function initials(name) {
 // same color across sessions and across every collaborator's machine, and
 // the palette follows the active color vision mode.
 function laneFor(branch, branches) {
-  const palette = LANE_SETS[document.documentElement.dataset.cv] || LANE_SETS.default;
+  const palette = lanePalette();
   const names = Object.keys(branches || {}).sort();
   return palette[Math.max(0, names.indexOf(branch)) % palette.length];
 }
@@ -182,6 +198,7 @@ async function refresh() {
   state.watching = s.watching || [];
   state.activity = s.activity || [];
   if (!state.editors) state.editors = await docuherence.listEditors().catch(() => []);
+  if (!APP_VERSION) APP_VERSION = s.version || '';
   if (state.selected && !state.documents.find(d => d.id === state.selected)) {
     state.selected = null;
     state.detail = null;
@@ -193,14 +210,17 @@ async function refresh() {
 
 async function select(docId) {
   state.selected = docId;
-  state.tab = 'history';
+  state.tab = 'document';
   state.compareMode = false;
   state.compareSel = [];
   state.compareResult = null;
   state.expandedId = null;
   state.copyFilter = 'all';
+  state.doc = null;
+  state.pending = new Map();
   state.detail = await docuherence.versions(docId);
   render();
+  if (state.tab === 'document') loadDocument();
 }
 
 // ---- Rendering ------------------------------------------------------------
@@ -300,6 +320,7 @@ function renderMain() {
       <button class="btn quiet iconbtn" id="a-more" aria-label="More actions" title="Start a copy, import a version, rename, and more">${icon('more')}</button>
     </div>
     <div class="tabs" role="tablist">
+      <button class="tab ${state.tab === 'document' ? 'active' : ''}" data-tab="document" role="tab">Document</button>
       <button class="tab ${state.tab === 'history' ? 'active' : ''}" data-tab="history" role="tab">Versions</button>
       <button class="tab ${state.tab === 'tasks' ? 'active' : ''}" data-tab="tasks" role="tab">Tasks${openTasks ? `<span class="count">${openTasks}</span>` : ''}</button>
       <button class="tab ${state.tab === 'discussion' ? 'active' : ''}" data-tab="discussion" role="tab">Discussion${extras.discussions.length ? `<span class="count">${extras.discussions.length}</span>` : ''}</button>
@@ -307,6 +328,11 @@ function renderMain() {
     <div class="pane" id="pane">${renderPane(det, extras)}</div>
   `;
 }
+
+// The version the application is actually running, filled in at startup from
+// the main process. Writing it into the interface by hand is how a screen ends
+// up naming the release before last.
+let APP_VERSION = '';
 
 // First run teaching happens in the empty state itself: three numbered
 // steps that mirror the three sidebar actions, so the screen that shows
@@ -318,7 +344,7 @@ function emptyState() {
         <i></i><i></i><i></i><i class="short"></i>
       </div>
     </div>
-    <h2>Every version of your document, kept</h2>
+    <h1>Every version of your document, kept</h1>
     <p>Docuherence records a version each time you save your document.<br/>Nothing leaves this Mac unless you send it yourself.</p>
     <div class="steps">
       <div class="step"><span class="step-glyph">1</span><span><b>Add a document</b>, or start a new one, from the buttons on the left.</span></div>
@@ -330,10 +356,16 @@ function emptyState() {
       <button class="btn" id="btn-demo">${icon('sample')}Explore a sample document</button>
     </div>
     <button class="btn quiet small" id="btn-tour">Watch the walkthrough again</button>
+    <p class="colophon">
+      Docuherence ${esc(APP_VERSION)}. Everything stays on this Mac: no account, no server,
+      and no network code. Made by Abhik Roy and shared under the PolyForm
+      Noncommercial License 1.0.0.
+    </p>
   </div>`;
 }
 
 function renderPane(det, extras) {
+  if (state.tab === 'document') return renderDocument();
   if (state.tab === 'tasks') return renderTasks(extras);
   if (state.tab === 'discussion') return renderDiscussion(det, extras);
   if (state.compareResult) return renderCompare(det);
@@ -518,6 +550,180 @@ function renderMap(det) {
   </svg></div>${chosen}`;
 }
 
+
+// ---- The document canvas -----------------------------------------------------
+// The document itself, laid out as a page rather than described from a
+// distance. Simul Docs puts the document in front of the reader with its
+// history beside it and hands editing to Word. This does the same, and adds
+// plain text editing on the page itself, so small changes never require
+// leaving the application.
+//
+// Every paragraph is its own editable region. Word carries structure this
+// application cannot safely rewrite (revision marks, fields, drawings,
+// tables), and those blocks are shown in place and marked read only rather
+// than quietly flattened. The engine decides where that boundary sits; this
+// only reports where it fell.
+
+// Page geometry comes from the document's own section properties, in Word's
+// twentieths of a point, so the canvas is the width the author set rather
+// than a guess.
+function pageMetrics(page) {
+  const inch = 1440;
+  return {
+    width: (page.width / inch).toFixed(2),
+    left: (page.left / inch).toFixed(2),
+    right: (page.right / inch).toFixed(2),
+  };
+}
+
+function renderDocument() {
+  if (state.docLoading) {
+    return '<div class="canvas-wrap"><p class="map-hint">Opening the document...</p></div>';
+  }
+  if (!state.doc) {
+    return `<div class="canvas-wrap"><p class="map-hint">This document could not be laid out for reading. Press Open to edit to work on it in ${esc(editorName())}.</p></div>`;
+  }
+
+  const { blocks, page } = state.doc;
+  const m = pageMetrics(page);
+  const readOnly = blocks.filter(b => !b.editable).length;
+  const dirty = state.pending.size;
+
+  const sheet = blocks.map(b => renderBlock(b)).join('');
+
+  return `
+    <div class="canvas-bar">
+      <div class="canvas-status">
+        ${dirty
+          ? `<span class="dot-live"></span>${dirty} unsaved change${dirty === 1 ? '' : 's'}`
+          : '<span class="dot-rest"></span>All changes recorded'}
+      </div>
+      <span class="spacer"></span>
+      ${readOnly ? `<span class="canvas-note" title="Tables, pictures, fields, and tracked changes are shown but not edited here">${readOnly} part${readOnly === 1 ? '' : 's'} read only</span>` : ''}
+      <button class="btn small" id="canvas-discard" ${dirty ? '' : 'disabled'}>Discard</button>
+      <button class="btn small primary" id="canvas-save" ${dirty && !state.saving ? '' : 'disabled'}>${state.saving ? 'Saving...' : 'Save as a version'}</button>
+    </div>
+    <div class="canvas-wrap">
+      <div class="page" style="--page-w:${m.width}in;--page-ml:${m.left}in;--page-mr:${m.right}in">
+        ${sheet}
+      </div>
+    </div>`;
+}
+
+// One block on the page. Editable paragraphs carry their index so an edit
+// knows which block it belongs to; read only blocks say why in a quiet margin
+// note rather than looking broken.
+function renderBlock(b) {
+  if (b.kind === 'table') {
+    return `<div class="blk locked" data-locked="table">
+      <table class="doc-table">${b.rows.map(row =>
+        `<tr>${row.map(cell => `<td>${esc(cell)}</td>`).join('')}</tr>`).join('')}</table>
+      <span class="locked-note">Table, edited in ${esc(editorName())}</span>
+    </div>`;
+  }
+
+  if (!b.editable) {
+    return `<div class="blk locked" data-locked="1">
+      <p class="para">${esc(b.text) || '&nbsp;'}</p>
+      <span class="locked-note">Holds ${esc(b.reason)}, edited in ${esc(editorName())}</span>
+    </div>`;
+  }
+
+  const pending = state.pending.get(b.index);
+  const text = pending !== undefined ? pending : b.text;
+  const tag = b.heading ? `h${Math.min(6, b.heading + 1)}` : 'p';
+  const classes = [
+    'para',
+    b.heading ? `h${b.heading}` : '',
+    b.listed ? 'listed' : '',
+    b.justify !== 'left' ? `just-${b.justify}` : '',
+    pending !== undefined ? 'edited' : '',
+  ].filter(Boolean).join(' ');
+
+  // The runs carry the formatting, so a paragraph with no pending edit shows
+  // its bold and italic phrases. Once edited, it renders as plain text until
+  // the save round trips, since the run boundaries have moved.
+  const body = pending === undefined && b.runs.length
+    ? b.runs.map(r => {
+        const inner = esc(r.text) || '';
+        const wrapped = r.bold ? `<b>${inner}</b>` : inner;
+        const italicised = r.italic ? `<i>${wrapped}</i>` : wrapped;
+        return r.underline ? `<u>${italicised}</u>` : italicised;
+      }).join('')
+    : esc(text);
+
+  const described = b.heading
+    ? `Heading, level ${b.heading}`
+    : `Paragraph ${b.index + 1}`;
+  return `<${tag} class="${classes}" data-block="${b.index}" contenteditable="true"
+    spellcheck="true" aria-label="${described}">${body || '<br>'}</${tag}>`;
+}
+
+// Loads the document behind the current copy. Called when the tab opens and
+// after anything that changes what the working file holds.
+async function loadDocument({ keepPending = false } = {}) {
+  if (!state.selected || !state.detail) return;
+  const forDoc = state.selected;
+  state.docLoading = true;
+  renderMain();
+  try {
+    const r = await docuherence.documentModel(forDoc, state.detail.head);
+    // The person may have moved to another document while this was in
+    // flight; laying that page out with this document's text would be a
+    // silent mix up, so a late answer is discarded.
+    if (state.selected !== forDoc) return;
+    state.doc = r.model;
+    state.docFingerprint = r.fingerprint || '';
+  } catch {
+    // A document that cannot be laid out is not a failure worth a dialog; the
+    // canvas says so plainly and the editor button still works.
+    if (state.selected !== forDoc) return;
+    state.doc = null;
+    state.docFingerprint = '';
+  }
+  state.docLoading = false;
+  // Edits typed while the page was loading belong to the reader, not to the
+  // load, so they are only cleared when the caller says the page is starting
+  // over.
+  if (!keepPending) state.pending = new Map();
+  renderMain();
+}
+
+// Records every pending edit as one version, which is what a save in Word
+// would have produced. Editing several paragraphs and saving once therefore
+// reads as a single revision rather than a burst of them.
+async function saveEdits() {
+  if (!state.pending.size || state.saving) return;
+  const edits = [...state.pending.entries()].map(([index, text]) => ({ index, text }));
+  const count = edits.length;
+  state.saving = true;
+  renderMain();
+  try {
+    const r = await docuherence.applyEdits(state.selected, edits,
+      `Edited ${count} paragraph${count === 1 ? '' : 's'}`, state.docFingerprint);
+    if (r && r.stale) {
+      // The document moved underneath the page, which happens when a save
+      // arrives from the editor or a collaborator's copy is combined in.
+      // Edits are held rather than written, since they name paragraphs by
+      // position and those positions may no longer mean what they meant.
+      state.saving = false;
+      await loadDocument({ keepPending: true });
+      toast('This document changed while you were writing. Your edits are still on the page; look them over and save again.');
+      return;
+    }
+    state.doc = r.model;
+    state.docFingerprint = r.fingerprint || '';
+    state.pending = new Map();
+    await select(state.selected);
+    toast(r.commit ? `Saved as ${prettyLabel(r.commit)}` : 'No change to record');
+  } catch {
+    toast('That save could not be recorded. Your text is still on the page.');
+  } finally {
+    state.saving = false;
+    renderMain();
+  }
+}
+
 // The actions for one version, revealed by its row. What appears depends on
 // where the version sits: the current version can take a note, a name, or a
 // milestone; a version on another copy offers to be viewed or combined; and
@@ -636,7 +842,7 @@ function closeModal() {
 // a text input, and OK. Enter submits.
 function promptModal(title, lead, placeholder, onOk, value = '') {
   openModal(`
-    <h3>${esc(title)}</h3>
+    <h2>${esc(title)}</h2>
     <p class="lead">${esc(lead)}</p>
     <input type="text" id="m-input" placeholder="${esc(placeholder)}" value="${esc(value)}" />
     <div class="row">
@@ -656,7 +862,7 @@ function promptModal(title, lead, placeholder, onOk, value = '') {
 function mergeModal(det) {
   const others = Object.keys(det.branches).filter(b => b !== det.head);
   openModal(`
-    <h3>Combine into ${esc(displayBranch(det.head, state.settings.author))}</h3>
+    <h2>Combine into ${esc(displayBranch(det.head, state.settings.author))}</h2>
     <p class="lead">Edits that touch different paragraphs combine silently. Where the same paragraph changed on both branches, the merged document shows both readings as Word tracked changes, one as a proposed deletion and one as a proposed insertion, each under its author\u2019s name. Settle them with Word\u2019s own Accept and Reject buttons.</p>
     <label for="m-source">Bring in changes from</label>
     <select id="m-source">${others.map(b => `<option value="${esc(b)}">${esc(displayBranch(b, state.settings.author))}</option>`).join('')}</select>
@@ -682,7 +888,7 @@ function mergeModal(det) {
 // out into the working file, so Word always shows the stream in view.
 function branchSwitchModal(det) {
   openModal(`
-    <h3>Copies of this document</h3>
+    <h2>Copies of this document</h2>
     <p class="lead">Each copy is its own stream of versions of the same document. Open one to read or work in it; Combine folds a copy's work back into another.</p>
     <div class="choice">
       ${Object.keys(det.branches).map(b => `
@@ -704,7 +910,7 @@ function branchSwitchModal(det) {
 // clicks.
 function moreModal(det) {
   openModal(`
-    <h3>${esc(det.meta.title)}</h3>
+    <h2>${esc(det.meta.title)}</h2>
     <p class="lead">Housekeeping for this document.</p>
     <div class="choice">
       <button class="btn" id="mm-publish">Mark a milestone</button>
@@ -762,7 +968,7 @@ function moreModal(det) {
 function editorChooserModal() {
   const s = state.settings;
   openModal(`
-    <h3>Open documents with</h3>
+    <h2>Open documents with</h2>
     <p class="lead">Any of these saves .docx files in place, which is what makes automatic versions possible. Pages is absent because it converts documents instead of saving them back.</p>
     <div class="choice" id="ec-list">
       <button class="btn" data-v="" aria-pressed="${!s.editor}">System default</button>
@@ -784,7 +990,7 @@ function editorChooserModal() {
 function syncModal() {
   const on = !!state.config.syncFolder;
   openModal(`
-    <h3>Auto sharing</h3>
+    <h2>Auto sharing</h2>
     <p class="lead">${on
       ? `Auto sharing is on. Docuherence drops your latest work into the shared folder about twice a minute and picks up everyone else\u2019s, so copies travel by themselves. It also carries the little "is editing now" signals, so you can see when a collaborator is in a document.`
       : `Auto sharing lets copies travel by themselves. Point every collaborator\u2019s Docuherence at one shared folder (a network drive, iCloud Drive, or any folder a service already syncs) and, about twice a minute, each person\u2019s latest work is dropped there and everyone else\u2019s is picked up. It also carries the "is editing now" signals. No server, no account; just a folder you already trust.`}</p>
@@ -813,7 +1019,7 @@ function syncModal() {
 function settingsModal() {
   const s = state.settings;
   openModal(`
-    <h3>Settings</h3>
+    <h2>Settings</h2>
     <p class="lead">Everything here stays on this Mac.</p>
     <label for="s-name">Your name on versions</label>
     <input type="text" id="s-name" value="${esc(s.author)}" placeholder="e.g. Jerry Garcia" />
@@ -968,7 +1174,7 @@ function guideModal(id, step = 0, view = 'slides') {
           <button class="btn quiet small" id="g-back">Back to help</button>
           <button class="btn quiet small" id="g-slides">View as slides</button>
         </div>
-        <h3>${esc(g.title)}</h3>
+        <h2>${esc(g.title)}</h2>
         <p class="lead">${esc(g.lead)}</p>
         <ol class="guide-steps">
           ${g.steps.map(s => `<li><div class="g-do">${s.t}</div><div class="g-see">${s.e}</div></li>`).join('')}
@@ -1010,11 +1216,11 @@ function guideModal(id, step = 0, view = 'slides') {
 
 function helpModal() {
   openModal(`
-    <h3>Help</h3>
+    <h2>Help</h2>
     <div class="help">
       <div class="privacy"><b>Privacy, first.</b> Docuherence runs entirely on this Mac. It has no server, no account, and no network code. Your documents and their history live in a folder you own, and the only thing that ever leaves is a document file you send yourself.</div>
 
-      <h4>Step by step guides</h4>
+      <h3>Step by step guides</h3>
       <div class="guide-cards">
         <button class="guide-card" data-guide="versions">${icon('doc')}<b>Keep and use versions</b><span>8 short steps</span></button>
         <button class="guide-card" data-guide="collab-file">${icon('share')}<b>Collaborate by sending a file</b><span>8 short steps</span></button>
@@ -1022,7 +1228,7 @@ function helpModal() {
         <button class="guide-card" data-guide="review">${icon('import')}<b>Send to an outside reviewer</b><span>5 short steps</span></button>
       </div>
 
-      <h4>Quick answers</h4>
+      <h3>Quick answers</h3>
       <ul>
         <li><b>No version after saving?</b> Identical saves are skipped on purpose. If the editor lost the file, press Open to edit again.</li>
         <li><b>What is a copy?</b> A parallel stream of the same document, shown under its owner's name, so two lines of work never trample each other. Combine folds one back in.</li>
@@ -1185,6 +1391,106 @@ document.addEventListener('focusin', e => {
 });
 document.addEventListener('scroll', hideTip, true);
 
+
+
+// The text a paragraph currently holds, with line breaks preserved. Reading
+// textContent alone would run the lines together and silently delete every
+// break on save, so break elements are turned back into newlines first.
+function editedText(el) {
+  let out = '';
+  for (const node of el.childNodes) {
+    if (node.nodeType === 3) out += node.nodeValue;
+    else if (node.nodeName === 'BR') out += '\n';
+    else out += editedText(node);
+  }
+  return out.replace(/\u00a0/g, ' ').replace(/\n$/, '');
+}
+
+// Typing on the page records the paragraph as pending rather than writing at
+// once. A version should be a decision, not a side effect of a keystroke.
+document.addEventListener('input', e => {
+  const para = e.target.closest && e.target.closest('[data-block]');
+  if (!para || !state.doc) return;
+  const index = Number(para.dataset.block);
+  const block = state.doc.blocks.find(b => b.index === index);
+  if (!block) return;
+  const text = editedText(para);
+  if (text === block.text) state.pending.delete(index);
+  else state.pending.set(index, text);
+  updateCanvasBar();
+});
+
+// Return makes a new paragraph, and backspace at the start of an empty one
+// removes it, which is what any writer expects a page to do.
+document.addEventListener('keydown', async e => {
+  const para = e.target.closest && e.target.closest('[data-block]');
+  if (!para || !state.doc) return;
+
+  if ((e.metaKey || e.ctrlKey) && e.key === 's') {
+    e.preventDefault();
+    await saveEdits();
+    return;
+  }
+
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    const index = Number(para.dataset.block);
+    // Pending text is written first, so the new paragraph lands after what is
+    // actually on the page rather than after a stale copy of it.
+    if (state.pending.size) await saveEdits();
+    await docuherence.structureEdit(state.selected, 'insert', index, '');
+    await loadDocument();
+    focusBlock(index + 1);
+    return;
+  }
+
+  if (e.key === 'Backspace' && editedText(para).trim() === '' && state.doc.blocks.length > 1) {
+    const index = Number(para.dataset.block);
+    const selection = window.getSelection();
+    if (selection && selection.anchorOffset === 0) {
+      e.preventDefault();
+      state.pending.delete(index);
+      await docuherence.structureEdit(state.selected, 'remove', index);
+      await loadDocument();
+      focusBlock(Math.max(0, index - 1), true);
+    }
+  }
+});
+
+// Puts the caret in a paragraph after the page has been rebuilt, at the end
+// when following a deletion so typing continues where the text left off.
+function focusBlock(index, atEnd = false) {
+  const el = $(`[data-block="${index}"]`);
+  if (!el) return;
+  el.focus();
+  if (!atEnd) return;
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  range.collapse(false);
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
+// The save and discard controls are the only part of the canvas that changes
+// as someone types, so they are updated on their own. Rebuilding the page
+// under a live caret would throw the caret to the top of the document.
+function updateCanvasBar() {
+  const bar = $('.canvas-status');
+  if (!bar) return;
+  const n = state.pending.size;
+  bar.innerHTML = n
+    ? `<span class="dot-live"></span>${n} unsaved change${n === 1 ? '' : 's'}`
+    : '<span class="dot-rest"></span>All changes recorded';
+  const save = $('#canvas-save');
+  const discard = $('#canvas-discard');
+  if (save) save.disabled = !n || state.saving;
+  if (discard) discard.disabled = !n;
+  const para = $(`[data-block]`);
+  if (para) document.querySelectorAll('[data-block]').forEach(p =>
+    p.classList.toggle('edited', state.pending.has(Number(p.dataset.block))));
+}
+
 // ---- Toasts ------------------------------------------------------------------
 
 // Transient status. Four seconds, bottom right, announced politely to
@@ -1299,7 +1605,21 @@ $('#main').addEventListener('click', async e => {
   const t = e.target;
 
   const tab = t.closest('[data-tab]');
-  if (tab) { state.tab = tab.dataset.tab; state.compareResult = null; renderMain(); return; }
+  if (tab) {
+    state.tab = tab.dataset.tab;
+    state.compareResult = null;
+    renderMain();
+    if (state.tab === 'document' && !state.doc) loadDocument();
+    return;
+  }
+
+  if (t.closest('#canvas-save')) { await saveEdits(); return; }
+  if (t.closest('#canvas-discard')) {
+    state.pending = new Map();
+    renderMain();
+    toast('Your unsaved edits were discarded');
+    return;
+  }
 
   if (t.closest('#a-open')) { await docuherence.openDocument(state.selected, det.head); toast(`Opened in ${editorName()}; every save records a version`); return; }
   if (t.closest('#a-compare')) {

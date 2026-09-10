@@ -4,6 +4,90 @@ All notable changes to Docuherence are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.0] - 2026-09-10
+
+### Added
+
+- Editing on the page. The document opens as a page laid out at the width its
+  own section properties declare, and its paragraphs can be edited in place.
+  Edits are held until a save, which records one version for the whole batch,
+  so a keystroke never becomes a version. Return starts a new paragraph and
+  keeps list membership; backspace at the start of an empty paragraph removes
+  it. Command S saves.
+- Editing writes to the same working file an external editor writes, so an
+  edit made here travels the identical path a save from Word travels: the
+  collision check runs, a parallel copy grows if a collaborator's work arrived
+  while the page was open, and the version is recorded the same way.
+- Paragraph level protection. Editing rewrites only the text inside runs that
+  already exist and carries every other byte of the package through untouched.
+  Paragraphs holding tracked changes, fields, drawings, or embedded objects,
+  and tables, are shown in place and marked read only rather than rewritten.
+- Formatting survives an edit. Text typed inside a bold or italic phrase
+  inherits that formatting, and paragraph styles, tabs, line breaks, and
+  section properties come through unchanged.
+- Three variants of the mark on one grid, in `build/icon/`: transparent and
+  following the reader's system appearance, a tile matching the application
+  icon, and a monochrome one taking the color of the text around it. Each was
+  rasterized at 16, 24, 32, and 48 pixels and the ink measured across the
+  branch, which reads at 24 and above and fills in at 16.
+- A colophon on the screen the application opens on, naming the running
+  version, the privacy posture, the author, and the license. The version comes
+  from the machine rather than being written into the interface.
+- A standards folder holding the design tokens, the color definitions with the
+  arithmetic that judges them, and the house writing lexicon, each read by the
+  suite so a value cannot drift from the check that clears it.
+
+### Changed
+
+- Spacing, radii, and type sizes now come from the token scale, and a gate
+  holds them there. Near identical sizes that had accumulated, such as eleven
+  beside eleven and a half, were consolidated, and the horizontal gutter moved
+  from twenty eight to twenty four to sit on the grid.
+- Color settings are now solved per theme. Colors solved against a dark field
+  fall below the contrast a meaningful graphic needs on paper, so the light
+  sets are solved separately in Oklch, holding each hue so streams stay
+  recognizable between themes.
+- The document is the first tab of a document, ahead of Versions.
+
+### Accessibility
+
+- The heading outline now starts at the first rank and skips none. The screen
+  the application opens on carries the first level heading, dialogs title
+  themselves at the second, and a document's own Word headings nest one level
+  below the document title rather than competing with it.
+- Editable paragraphs no longer carry a textbox role over their heading rank,
+  which had erased the rank that the outline depends on. The editing
+  affordance is carried by the element being editable, which assistive
+  software already announces, and each paragraph says whether it is a heading
+  and at what level.
+- A gate now holds the outline, the labels on controls that show only an icon,
+  the reduced motion setting, and the focus geometry.
+
+### Fixed
+
+- The standard orange stream measured 2.22 against the light surface, below
+  the three to one a meaningful graphic needs. Re-solved.
+- The dark tritanopia set had been solved against a light background and
+  measured as low as 1.75 on the dark one. Re-solved.
+- The dark monochromacy ramp measured 2.60 against the dark surface. Rebuilt
+  as an upward ramp with a measured lightness gap between neighbors.
+- The protanopia blue measured 2.97 against the dark surface. Re-solved.
+- Removed text in the deuteranopia and protanopia light setting measured 4.04
+  against its own tint, below the text minimum. Darkened to clear it.
+- Opening the document view replaced the working file with the last recorded
+  version, which would discard a save made in an editor and not yet recorded,
+  whether because the watcher was still inside its delay or because the
+  application had restarted while the document sat open. The view now reuses
+  the working file and records anything it holds rather than replacing it.
+- A save is refused when the document changed underneath the page, since edits
+  name paragraphs by position. The edits stay on screen and the page reloads
+  so they can be looked over.
+- The main process called a hashing function it never imported, which would
+  have failed the moment any editing path ran. A check now holds the main
+  process to the engine's exports.
+- A document opened while another was still loading could lay out the wrong
+  text, since the later answer was applied whichever arrived first.
+
 ## [0.10.0] - 2026-07-20
 
 First public release.

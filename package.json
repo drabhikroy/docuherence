@@ -1,6 +1,6 @@
 {
   "name": "docuherence",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Local, private version control and collaboration for Word documents",
   "main": "main.js",
   "type": "module",
@@ -8,10 +8,18 @@
     "start": "electron .",
     "test": "node --test test/*.test.js",
     "stage": "rm -rf build/app && mkdir -p build/app/node_modules && cp -r main.js preload.cjs src build/app/ && cp -r node_modules/adm-zip build/app/node_modules/ && cp build/app-package.json build/app/package.json",
-    "pack:mac-arm64": "npm run stage && electron-packager build/app Docuherence --platform=darwin --arch=arm64 --app-version=0.10.0 --icon=build/docuherence.icns --app-bundle-id=com.abhikroy.docu --out=dist --overwrite",
-    "pack:mac-x64": "npm run stage && electron-packager build/app Docuherence --platform=darwin --arch=x64 --app-version=0.10.0 --icon=build/docuherence.icns --app-bundle-id=com.abhikroy.docu --out=dist --overwrite"
+    "pack:mac-arm64": "npm run stage && electron-packager build/app Docuherence --platform=darwin --arch=arm64 --app-version=0.11.0 --icon=build/docuherence.icns --app-bundle-id=com.abhikroy.docu --out=dist --overwrite",
+    "pack:mac-x64": "npm run stage && electron-packager build/app Docuherence --platform=darwin --arch=x64 --app-version=0.11.0 --icon=build/docuherence.icns --app-bundle-id=com.abhikroy.docu --out=dist --overwrite",
+    "standards": "node --test test/writing.test.js test/palette.test.js test/metrics.test.js test/accessibility.test.js test/icon.test.js test/contract.test.js test/version.test.js"
   },
-  "keywords": ["docx", "version-control", "word", "collaboration", "local-first", "privacy"],
+  "keywords": [
+    "docx",
+    "version-control",
+    "word",
+    "collaboration",
+    "local-first",
+    "privacy"
+  ],
   "author": "Abhik Roy",
   "license": "PolyForm-Noncommercial-1.0.0",
   "repository": {
@@ -22,6 +30,8 @@
     "adm-zip": "^0.5.16"
   },
   "devDependencies": {
+    "@electron/notarize": "^3.1.1",
+    "@electron/osx-sign": "^2.7.0",
     "@electron/packager": "^18.3.0",
     "electron": "^43.1.1",
     "jsdom": "^29.1.1"

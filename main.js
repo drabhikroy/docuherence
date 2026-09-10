@@ -12,6 +12,9 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Workspace } from './src/engine/repo.js';
+import { sha256 } from './src/engine/store.js';
+
+import { documentModel, applyEdits, insertParagraphAfter, removeBlock } from './src/engine/edit.js';
 import { exportBundle, importBundle, inspectBundle } from './src/engine/bundle.js';
 import { pushToSyncFolder, pullFromSyncFolder, watchWorkingFile, writePresence, clearPresence, readPresence } from './src/engine/sync.js';
 
@@ -195,6 +198,8 @@ ipcMain.handle('state', () => ({
   // interface shows these with an editing indicator, the local echo of
   // Simul's "In Progress" flag.
   watching: [...watchers.keys()],
+  // The running version, so the interface never has to carry a copy of it.
+  version: app.getVersion(),
   // Collaborators' fresh heartbeats from the collaboration folder: who is
   // editing which document at this moment.
   activity: workspace ? readPresence(workspace) : [],
@@ -234,6 +239,93 @@ ipcMain.handle('doc:create', (_e, title) => {
 // Opens the working copy in the editor the person chose in Settings, or in
 // whatever the system considers the default for .docx files. Either way the
 // watcher records every save the same.
+
+
+// Returns the working file for a copy, without ever discarding work.
+//
+// Checking out overwrites the working file with the last recorded version,
+// which is right when switching copies and wrong the rest of the time: a save
+// made in Word and not yet recorded, whether because the watcher is still
+// inside its debounce or because the application was restarted while the
+// document sat open, lives only in that file. So the working file is reused
+// when it already belongs to the copy being read, and anything it holds that
+// has not been recorded is recorded first rather than thrown away.
+function openForReading(docId, branch) {
+  const meta = workspace.readWorkingMeta(docId);
+  const path = workspace.workingPath(docId, branch);
+  if (!meta || meta.branch !== branch || !fs.existsSync(path)) {
+    return workspace.checkout(docId, branch);
+  }
+  try {
+    const recorded = workspace.commitWorkingFile(docId, {
+      author: loadSettings().author || 'me',
+      message: 'Saved outside Docuherence',
+    });
+    if (recorded) notify();
+  } catch {
+    // A file caught mid write cannot be recorded yet. Reading it is still
+    // safer than replacing it, so the model is built from what is there.
+  }
+  return path;
+}
+
+// ---- Editing inside the application ----------------------------------------
+// The document canvas reads and writes the same working file an external
+// editor uses, so an edit made here travels the identical path a save from
+// Word travels: the watcher notices, the collision check runs, and a version
+// is recorded. Nothing about versioning has to know where the edit came from.
+
+// Reads the working file for the copy in view. Checking out first means the
+// canvas always shows the version the person believes they are editing.
+ipcMain.handle('doc:model', (_e, docId, branch) => {
+  const p = openForReading(docId, branch);
+  const buf = fs.readFileSync(p);
+  // The fingerprint travels with the model and comes back with any edit, so
+  // a save cannot be written against a document that has moved underneath it.
+  return { path: p, fingerprint: sha256(buf), model: documentModel(buf) };
+});
+
+// Writes a batch of paragraph edits and records the result as a version. The
+// watcher is stopped for the write itself so the file change does not also
+// arrive through the file system and record the same save twice.
+ipcMain.handle('doc:applyEdits', (_e, docId, edits, message, fingerprint) => {
+  const wm = workspace.readWorkingMeta(docId);
+  const p = wm?.file || workspace.workingPath(docId, workspace.store(docId).refs().head);
+  const current = fs.readFileSync(p);
+  // Edits name paragraphs by position, so a document that changed since the
+  // page was laid out would take them in the wrong places. Refusing sends the
+  // interface back for a fresh copy with the edits still on screen.
+  if (fingerprint && sha256(current) !== fingerprint) {
+    return { stale: true };
+  }
+  const watching = watchers.has(docId);
+  if (watching) stopWatcher(docId);
+  fs.writeFileSync(p, applyEdits(current, edits));
+  const commit = workspace.commitWorkingFile(docId, {
+    author: loadSettings().author || 'me',
+    message: message || 'Edited in Docuherence',
+  });
+  if (watching) startWatcher(docId);
+  notify();
+  const after = fs.readFileSync(p);
+  return { commit, fingerprint: sha256(after), model: documentModel(after) };
+});
+
+// Structural edits: a new paragraph, or a paragraph removed outright. These
+// change the block list rather than the text inside a block, so they are kept
+// apart from the text path above and never batched with it.
+ipcMain.handle('doc:structure', (_e, docId, action, index, text) => {
+  const wm = workspace.readWorkingMeta(docId);
+  const p = wm?.file || workspace.workingPath(docId, workspace.store(docId).refs().head);
+  const buf = fs.readFileSync(p);
+  const next = action === 'insert' ? insertParagraphAfter(buf, index, text || '') : removeBlock(buf, index);
+  const watching = watchers.has(docId);
+  if (watching) stopWatcher(docId);
+  fs.writeFileSync(p, next);
+  if (watching) startWatcher(docId);
+  return { fingerprint: sha256(next), model: documentModel(next) };
+});
+
 ipcMain.handle('doc:open', (_e, docId, branch) => {
   const p = workspace.checkout(docId, branch);
   startWatcher(docId);

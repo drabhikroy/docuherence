@@ -10,6 +10,10 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  bannedPattern, CONTRACTIONS, DASHES, COMMENT_DENSITY_FLOOR,
+  PROPERTY_EXEMPTIONS, RENDERING_SENSE,
+} from '../standards/lexicon.mjs';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -31,14 +35,14 @@ function projectFiles() {
 }
 
 // Reports each offending line as file:line so a failure points straight at
-// the text to rewrite. This file is skipped because it necessarily spells
-// out the words it forbids.
-const selfPath = fileURLToPath(import.meta.url);
+// the text to rewrite. The lexicon module is skipped because it necessarily
+// spells out the words it forbids.
+const lexiconPath = fileURLToPath(new URL('../standards/lexicon.mjs', import.meta.url));
 
 function findLines(pattern, exempt = () => false) {
   const hits = [];
   for (const file of projectFiles()) {
-    if (file === selfPath) continue;
+    if (file === lexiconPath) continue;
     const lines = fs.readFileSync(file, 'utf8').split('\n');
     lines.forEach((line, i) => {
       if (exempt(line)) return;
@@ -50,33 +54,19 @@ function findLines(pattern, exempt = () => false) {
 }
 
 test('no em or en dashes anywhere', () => {
-  const hits = findLines(/[\u2014\u2013]/);
+  const hits = findLines(DASHES);
   assert.deepEqual(hits, [], `dashes found:\n${hits.join('\n')}`);
 });
 
 test('no contractions in prose or interface copy', () => {
-  const contractions = /\b(?:do|does|is|are|was|were|has|have|had|would|could|should|will|ca|wo|did)n't\b|\b(?:it|that|there|here|what|who|let|he|she)'s\b|\b(?:you|we|they)'(?:re|ll|ve|d)\b|\bI'(?:m|ll|ve|d)\b/i;
-  const hits = findLines(contractions);
+  const hits = findLines(CONTRACTIONS);
   assert.deepEqual(hits, [], `contractions found:\n${hits.join('\n')}`);
 });
 
 test('no filler vocabulary', () => {
-  // Words that read as generated rather than written. The CSS alignment
-  // properties share letters with one of them and are spelled out here so
-  // the rule can stay strict everywhere else.
-  const banned = [
-    'actionabl', 'aim', 'aimed', 'aiming', 'align', 'bolster', 'commendabl',
-    'delve', 'drawn', 'enabl', 'encompass', 'enhanc', 'ensur', 'equip',
-    'esteem', 'facilitat', 'foster', 'functionalit', 'grasp', 'guarante',
-    'influenc', 'instrumental', 'intersection', 'intricat', 'invaluabl',
-    'journey', 'landscape', 'leverag', 'maximiz', 'meticulous', 'multifacet',
-    'nuanc', 'passionat', 'pivotal', 'plethora', 'realm', 'rigor',
-    'sacrific', 'seamless', 'showcas', 'strengthen', 'striv', 'synerg',
-    'transformativ', 'translat', 'tweak', 'utiliz', 'vital',
-  ];
-  const pattern = new RegExp(`\\b(?:${banned.join('|')})[a-z]*\\b`, 'i');
-  const alignmentProperty = /(?:align-items|align-self|text-align|vertical-align|align-content)/;
-  const hits = findLines(pattern, line => alignmentProperty.test(line));
+  const pattern = bannedPattern();
+  const hits = findLines(pattern, line =>
+    PROPERTY_EXEMPTIONS.test(line) || RENDERING_SENSE.test(line));
   assert.deepEqual(hits, [], `filler vocabulary found:\n${hits.join('\n')}`);
 });
 
@@ -89,7 +79,7 @@ test('comments carry real density in every source file', () => {
     const lines = fs.readFileSync(file, 'utf8').split('\n').filter(l => l.trim());
     const comments = lines.filter(l => /^\s*(\/\/|\/\*|\*)/.test(l)).length;
     const ratio = comments / lines.length;
-    if (ratio < 0.08) thin.push(`${path.relative(root, file)} ${(ratio * 100).toFixed(0)}%`);
+    if (ratio < COMMENT_DENSITY_FLOOR) thin.push(`${path.relative(root, file)} ${(ratio * 100).toFixed(0)}%`);
   }
   assert.deepEqual(thin, [], `files needing more reasoning in comments:\n${thin.join('\n')}`);
 });

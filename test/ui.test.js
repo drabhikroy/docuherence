@@ -32,6 +32,7 @@ function fixture() {
       }],
       config: { author: 'Abhik', syncFolder: null },
       watching: ['doc1'],
+      version: '0.11.0',
       activity: [{ docId: 'doc1', author: 'Jerry Garcia', action: 'editing', ts: Date.now() }],
       settings: { theme: 'dark', colorVision: 'deuteranopia', author: 'Abhik', tourSeen: true },
     },
@@ -58,9 +59,9 @@ function fixture() {
 }
 
 // Builds a DOM with the real markup and script, plus a recording mock bridge.
-async function boot(mutate = null) {
+async function boot(mutate = null, overrides = null) {
   const fx = fixture();
-  if (mutate) mutate(fx);
+  if (typeof mutate === 'function') mutate(fx);
   const calls = [];
   const dom = new JSDOM(html, { runScripts: 'outside-only', pretendToBeVisual: true });
   const { window } = dom;
@@ -78,6 +79,21 @@ async function boot(mutate = null) {
     createDocument: record('createDocument', 'doc1'),
     createDemo: record('createDemo', 'doc1'),
     openDocument: record('openDocument', '/tmp/x.docx'),
+    documentModel: record('documentModel', {
+      path: '/tmp/x.docx',
+      fingerprint: 'abc123',
+      model: {
+        page: { width: 12240, left: 1440, right: 1440 },
+        editableCount: 2,
+        blocks: [
+          { index: 0, kind: 'paragraph', editable: true, heading: 1, style: 'Heading1', justify: 'left', listed: false, text: 'Summer Tour Plan', runs: [{ text: 'Summer Tour Plan', bold: false, italic: false, underline: false }] },
+          { index: 1, kind: 'paragraph', editable: true, heading: 0, style: '', justify: 'left', listed: false, text: 'Opening night is July 3.', runs: [{ text: 'Opening night is ', bold: false, italic: false, underline: false }, { text: 'July 3', bold: true, italic: false, underline: false }, { text: '.', bold: false, italic: false, underline: false }] },
+          { index: 2, kind: 'paragraph', editable: false, reason: 'tracked or embedded content', heading: 0, justify: 'left', listed: false, text: 'A tracked paragraph.', runs: [] },
+        ],
+      },
+    }),
+    applyEdits: record('applyEdits', { commit: { id: 'c9', label: 'v0.0.4', published: false }, model: null, fingerprint: 'def456' }),
+    structureEdit: record('structureEdit', { model: null }),
     importVersion: record('importVersion', null),
     branch: record('branch'),
     checkout: record('checkout', '/tmp/x.docx'),
@@ -105,6 +121,13 @@ async function boot(mutate = null) {
     onVersionRecorded: () => {},
     onBundlesArrived: () => {},
   };
+  // A test that needs one capability to answer differently, such as a refusal
+  // from the machine, replaces just that one rather than the whole bridge.
+  if (overrides) {
+    for (const [name, fn] of Object.entries(overrides)) {
+      window.docuherence[name] = (...args) => { calls.push([name, ...args]); return Promise.resolve(fn(...args)); };
+    }
+  }
   window.eval(appJs);
   await new Promise(r => setTimeout(r, 30));
   return { dom, window, calls, fx };
@@ -119,7 +142,15 @@ test('first paint shows the library and applies theme and color vision', async (
   assert.ok(doc.querySelector('.empty'), 'empty state invites the first action');
 });
 
+// The document is the first thing a person sees, so tests about the version
+// timeline open that tab before looking for it.
+async function toVersions(doc) {
+  doc.querySelector('[data-tab="history"]').click();
+  await new Promise(r => setTimeout(r, 10));
+}
+
 async function toList(doc) {
+  await toVersions(doc);
   doc.querySelector('[data-tv="list"]').click();
   await new Promise(r => setTimeout(r, 10));
 }
@@ -144,6 +175,7 @@ test('compare flow: pick two layers, run, read word level changes', async () => 
   const doc = window.document;
   doc.querySelector('.docitem').click();
   await new Promise(r => setTimeout(r, 20));
+  await toVersions(doc);
   doc.querySelector('#a-compare').click();
   await new Promise(r => setTimeout(r, 10));
   // Each click re-renders the pane, so the node list is fetched fresh.
@@ -182,7 +214,7 @@ test('merge dialog names both directions and reports conflicts', async () => {
   await new Promise(r => setTimeout(r, 20));
   doc.querySelector('#a-merge').click();
   await new Promise(r => setTimeout(r, 10));
-  assert.ok(doc.querySelector('#modal h3').textContent.includes('Combine into Main'));
+  assert.ok(doc.querySelector('#modal h2').textContent.includes('Combine into Main'));
   doc.querySelector('#m-merge').click();
   await new Promise(r => setTimeout(r, 20));
   const m = calls.find(c => c[0] === 'merge');
@@ -347,6 +379,7 @@ test('the map draws every version as a stream dot with the milestone in gold', a
   const doc = window.document;
   doc.querySelector('.docitem').click();
   await new Promise(r => setTimeout(r, 20));
+  await toVersions(doc);
   const svg = doc.querySelector('svg.braid');
   assert.ok(svg, 'the braid map is the first view of a document');
   assert.equal(doc.querySelectorAll('.mapnode').length, 4, 'one dot per version across all copies');
@@ -360,6 +393,7 @@ test('choosing a dot opens its card with actions, and combine works from the map
   const doc = window.document;
   doc.querySelector('.docitem').click();
   await new Promise(r => setTimeout(r, 20));
+  await toVersions(doc);
   doc.querySelector('.mapnode[data-commit="c4"]').dispatchEvent(
     new window.MouseEvent('click', { bubbles: true }));
   await new Promise(r => setTimeout(r, 10));
@@ -389,7 +423,7 @@ test('the auto sharing light explains itself when clicked', async () => {
   assert.ok(doc.querySelector('#sync-status').textContent.includes('Auto sharing'));
   doc.querySelector('#sync-status').click();
   await new Promise(r => setTimeout(r, 10));
-  assert.ok(doc.querySelector('#modal h3').textContent.includes('Auto sharing'));
+  assert.ok(doc.querySelector('#modal h2').textContent.includes('Auto sharing'));
   assert.ok(doc.querySelector('#sm-choose'), 'the folder choice sits right in the explanation');
 });
 
@@ -427,6 +461,7 @@ test('map dots are colored by who saved the version, consistently', async () => 
   const doc = window.document;
   doc.querySelector('.docitem').click();
   await new Promise(r => setTimeout(r, 20));
+  await toVersions(doc);
   const fillOf = id => doc.querySelector(`.mapnode[data-commit="${id}"] circle:last-of-type`).getAttribute('fill');
   // c1 and c2 are both Abhik's; c4 is Priya's.
   assert.equal(fillOf('c1'), fillOf('c2'), 'the same person wears the same color on every dot');
@@ -438,6 +473,7 @@ test('the map tooltip appears at once on hover with the version story', async ()
   const doc = window.document;
   doc.querySelector('.docitem').click();
   await new Promise(r => setTimeout(r, 20));
+  await toVersions(doc);
   doc.querySelector('.mapnode[data-commit="c4"]').dispatchEvent(
     new window.MouseEvent('mouseover', { bubbles: true }));
   const tipEl = doc.querySelector('.tipbox');
@@ -474,4 +510,126 @@ test('the brand carries the new name and tagline', async () => {
   assert.ok(brand.textContent.includes('Docuherence'));
   assert.ok(brand.textContent.includes('Branch freely. Merge with coherence.'));
   assert.ok(brand.querySelector('svg.mark'), 'the branch and merge mark sits beside the name');
+});
+
+test('the document opens as a page, with formatting shown and locked parts marked', async () => {
+  const { window } = await boot();
+  const doc = window.document;
+  doc.querySelector('.docitem').click();
+  await new Promise(r => setTimeout(r, 30));
+  assert.ok(doc.querySelector('.page'), 'the document is the first thing shown');
+  // A Word Heading 1 nests under the document title, so it lays out as a
+  // second level heading rather than competing with it.
+  const heading = doc.querySelector('h2.para');
+  assert.ok(heading, 'a Heading 1 paragraph lays out as a heading');
+  assert.match(heading.getAttribute('aria-label'), /Heading, level 1/);
+  assert.equal(heading.getAttribute('contenteditable'), 'true');
+  assert.ok(doc.querySelector('.para b'), 'bold text inside a paragraph is shown bold');
+  const locked = doc.querySelector('.blk.locked');
+  assert.ok(locked, 'a paragraph the editor cannot rewrite is marked');
+  assert.equal(locked.querySelector('[contenteditable]'), null, 'and is not editable');
+});
+
+test('typing marks the paragraph pending and saving records one version', async () => {
+  const { window, calls } = await boot();
+  const doc = window.document;
+  doc.querySelector('.docitem').click();
+  await new Promise(r => setTimeout(r, 30));
+
+  const para = doc.querySelector('[data-block="1"]');
+  para.textContent = 'Opening night is July 10.';
+  para.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await new Promise(r => setTimeout(r, 10));
+
+  assert.match(doc.querySelector('.canvas-status').textContent, /1 unsaved change/);
+  assert.equal(doc.querySelector('#canvas-save').disabled, false);
+
+  doc.querySelector('#canvas-save').click();
+  await new Promise(r => setTimeout(r, 30));
+  const call = calls.find(c => c[0] === 'applyEdits');
+  assert.ok(call, 'the edit was sent');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(call[2])), [{ index: 1, text: 'Opening night is July 10.' }]);
+});
+
+test('discarding returns the page to what was recorded', async () => {
+  const { window, calls } = await boot();
+  const doc = window.document;
+  doc.querySelector('.docitem').click();
+  await new Promise(r => setTimeout(r, 30));
+
+  const para = doc.querySelector('[data-block="1"]');
+  para.textContent = 'Something provisional.';
+  para.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await new Promise(r => setTimeout(r, 10));
+  doc.querySelector('#canvas-discard').click();
+  await new Promise(r => setTimeout(r, 20));
+
+  assert.match(doc.querySelector('.canvas-status').textContent, /All changes recorded/);
+  assert.equal(calls.find(c => c[0] === 'applyEdits'), undefined, 'nothing was written');
+  assert.match(doc.querySelector('[data-block="1"]').textContent, /Opening night is July 3/);
+});
+
+test('typing the original text back clears the pending state', async () => {
+  const { window } = await boot();
+  const doc = window.document;
+  doc.querySelector('.docitem').click();
+  await new Promise(r => setTimeout(r, 30));
+  const para = doc.querySelector('[data-block="1"]');
+  para.textContent = 'Changed for a moment.';
+  para.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await new Promise(r => setTimeout(r, 5));
+  para.textContent = 'Opening night is July 3.';
+  para.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await new Promise(r => setTimeout(r, 5));
+  assert.match(doc.querySelector('.canvas-status').textContent, /All changes recorded/);
+});
+
+test('a save carries the fingerprint of the file it was written against', async () => {
+  const { window, calls } = await boot();
+  const doc = window.document;
+  doc.querySelector('.docitem').click();
+  await new Promise(r => setTimeout(r, 30));
+  const para = doc.querySelector('[data-block="1"]');
+  para.textContent = 'Opening night is July 12.';
+  para.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await new Promise(r => setTimeout(r, 10));
+  doc.querySelector('#canvas-save').click();
+  await new Promise(r => setTimeout(r, 30));
+  const call = calls.find(c => c[0] === 'applyEdits');
+  assert.equal(call[4], 'abc123',
+    'the save names the version of the file the page was laid out from');
+});
+
+test('a document that moved underneath the page holds the edits rather than writing them', async () => {
+  const { window, calls } = await boot(null, {
+    applyEdits: () => ({ stale: true }),
+  });
+  const doc = window.document;
+  doc.querySelector('.docitem').click();
+  await new Promise(r => setTimeout(r, 30));
+  const para = doc.querySelector('[data-block="1"]');
+  para.textContent = 'Opening night is July 20.';
+  para.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await new Promise(r => setTimeout(r, 10));
+  doc.querySelector('#canvas-save').click();
+  await new Promise(r => setTimeout(r, 40));
+  assert.match(doc.querySelector('.toast').textContent, /changed while you were writing/);
+  assert.match(doc.querySelector('.canvas-status').textContent, /1 unsaved change/,
+    'the edit is still held rather than lost');
+});
+
+test('the screen the application opens on names itself, its terms, and its version', async () => {
+  const { window } = await boot();
+  // The template wraps across lines, so the text is read as it would be
+  // spoken rather than as it happens to be laid out in the source.
+  const text = window.document.querySelector('.empty').textContent.replace(/\s+/g, ' ');
+  assert.match(text, /Docuherence 0\.11\.0/, 'the running version is named');
+  assert.match(text, /PolyForm Noncommercial/, 'the license is stated');
+  assert.match(text, /no account, no server/, 'the privacy posture is stated');
+  assert.match(text, /Abhik Roy/, 'authorship is stated');
+});
+
+test('the version shown comes from the machine rather than the interface', async () => {
+  const { window } = await boot(fx => { fx.state.version = '9.9.9'; });
+  assert.match(window.document.querySelector('.empty').textContent, /Docuherence 9\.9\.9/);
 });

@@ -1,3 +1,5 @@
+<img src="build/icon/mark-transparent.svg" width="44" alt="">
+
 # Docuherence
 
 **Branch freely. Merge with coherence.**
@@ -15,6 +17,8 @@ Word has Track Changes, and Track Changes is a poor memory. It records what some
 Version control solved this problem decades ago, but the tools that solved it were built for programmers and read that way. The premise here is that the machinery can be borrowed without the vocabulary: a person should see versions, copies, and milestones, and should never meet a commit, a ref, or a merge conflict marker.
 
 ## What it does
+
+**Edits on the page.** The document opens as a page, at the width its own section properties declare, and its paragraphs can be edited right there. Edits are held until a save, which records one version for the whole batch, so a keystroke never becomes a version. Editing rewrites only the text inside runs that already exist: paragraph styles, tabs, line breaks, section properties, and every other part of the package come through untouched, and text typed inside a bold phrase comes out bold. Paragraphs holding tracked changes, fields, drawings, or embedded objects, and tables, are shown in place and marked read only rather than rewritten, since those belong to Word.
 
 **Records versions automatically.** Add any .docx file, press Open to edit, and work normally. Each save becomes a version with your name and the time. Identical saves are skipped. Nothing needs to be saved into the application, ever.
 
@@ -58,7 +62,8 @@ Requires Node.js 20 or later.
 
 ```sh
 npm install
-npm test                 # 76 tests across the engine, interface, contract, and writing standard
+npm test                 # 124 tests across the engine, interface, and standards gates
+npm run standards        # the gates alone: writing, color, bridge contract, version
 npm start                # run the application
 npm run pack:mac-arm64   # or pack:mac-x64, to build a distributable
 ```
@@ -107,6 +112,25 @@ Every version, name, note, task, comment, and setting is written to disk the mom
 - The application is unsigned, hence the one time setup script.
 - Comparison operates on paragraphs. A change to a single word inside a paragraph is shown word by word, but the unit of merge is the paragraph.
 - Presence is coarse by design: it reports that a person has a document open, not where their cursor sits. A shared folder can honestly carry no more than that.
+
+## Standards
+
+`standards/` holds the values the interface is built from and the arithmetic that judges them, so a number cannot drift from the check that cleared it.
+
+- `tokens.mjs` is the spacing grid, type scale, radii, target size, and motion.
+- `color.mjs` declares every color in both themes and all five color vision settings, along with the contrast and Oklab separation functions the audit runs. The suite checks the values against the stylesheet as well, since an audit that grades colors the interface does not paint reports a pass that means nothing.
+- `tokens.mjs` values are held in place by a metrics gate that names the file and line of any spacing, radius, or type size chosen off the scale.
+- `lexicon.mjs` is the house writing standard as data: the word list, the contraction and dash patterns, and the comment density floor.
+
+## The mark
+
+`build/icon/` holds three variants of the mark, all on one 48 by 48 grid so
+they can be swapped without moving: a transparent one that follows the
+reader's system appearance, a tile that matches the application icon, and a
+monochrome one that takes the color of the text around it. Each was
+rasterized at 16, 24, 32, and 48 pixels and the ink measured across the
+branch. It reads at 24 and above; at 16 the branch fills in, so the mark
+belongs in a README row or a menu bar rather than a favicon.
 
 ## Documentation
 

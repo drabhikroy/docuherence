@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Docuherence">
+  <title>Docuherence</title>
+  <!-- Tile backing, matching the application icon, for placements that need
+       the mark to hold its own shape against an unknown surface. -->
+  <defs>
+    <linearGradient id="slab" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#344282"/>
+      <stop offset="1" stop-color="#1e2652"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="48" height="48" rx="7" fill="url(#slab)"/>
+  <path d="M12 13.5A2.6 2.6 0 0 1 14.6 11h13L36 19.4V34.5A2.6 2.6 0 0 1 33.4 37h-18.8A2.6 2.6 0 0 1 12 34.5Z" fill="#fbf9f4"/>
+  <path d="M27.6 11 36 19.4h-5.6a2.8 2.8 0 0 1-2.8-2.8Z" fill="#d6d1c4"/>
+  <g stroke="#9c978a" stroke-width="2.2" stroke-linecap="round" fill="none">
+    <path d="M17 17.6h8"/>
+    <path d="M17 24h2.4"/>
+    <path d="M28.6 24H31"/>
+    <path d="M17 30.4h11.5"/>
+  </g>
+  <path d="M19.4 24c3 0 2.6-3.9 5.7-3.9s2.7 3.9 5.7 3.9" stroke="#428ad0" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+  <path d="M19.4 24c3 0 2.6 3.9 5.7 3.9s2.7-3.9 5.7-3.9" stroke="#e9a634" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+  <circle cx="19.4" cy="24" r="2.4" fill="#2b3a73"/>
+  <circle cx="19.4" cy="24" r="1" fill="#fbf9f4"/>
+  <circle cx="30.8" cy="24" r="2.4" fill="#2b3a73"/>
+  <circle cx="30.8" cy="24" r="1" fill="#fbf9f4"/>
+</svg>

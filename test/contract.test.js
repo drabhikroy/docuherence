@@ -53,3 +53,35 @@ test('the bridge exposes nothing the interface never asks for', () => {
   const unused = [...exposedNames()].filter(name => !used.has(name));
   assert.deepEqual(unused, [], `the bridge exposes unused capabilities: ${unused.join(', ')}`);
 });
+
+test('the main process imports every engine function it calls', () => {
+  // A module that names a function it never imported is valid JavaScript and
+  // fails only when that line runs. The interface tests mock the bridge, so
+  // nothing here exercises the main process, and a missing import shipped
+  // once for exactly that reason. This reads the engine's exports and holds
+  // the main process to them.
+  const engineDir = path.join(root, 'src/engine');
+  const exported = new Map();
+  for (const file of fs.readdirSync(engineDir)) {
+    const source = fs.readFileSync(path.join(engineDir, file), 'utf8');
+    for (const m of source.matchAll(/export\s+(?:async\s+)?function\s+(\w+)/g)) {
+      exported.set(m[1], file);
+    }
+    for (const m of source.matchAll(/export\s+class\s+(\w+)/g)) exported.set(m[1], file);
+  }
+
+  const imported = new Set();
+  for (const m of main.matchAll(/import\s*\{([^}]+)\}\s*from/g)) {
+    for (const name of m[1].split(',')) imported.add(name.trim().split(/\s+as\s+/).pop());
+  }
+
+  // Method calls on an object are not bare references, so a leading dot rules
+  // them out; workspace.merge is not the engine's merge.
+  const missing = new Set();
+  for (const name of exported.keys()) {
+    const used = new RegExp(`(^|[^.\\w])${name}\\s*\\(`, 'm').test(main);
+    if (used && !imported.has(name)) missing.add(`${name} (from ${exported.get(name)})`);
+  }
+  assert.deepEqual([...missing], [],
+    `main.js calls engine functions it does not import: ${[...missing].join(', ')}`);
+});

@@ -1,7 +1,7 @@
 {
   "name": "docuherence",
   "productName": "Docuherence",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Local, private version control and collaboration for Word documents",
   "main": "main.js",
   "type": "module",

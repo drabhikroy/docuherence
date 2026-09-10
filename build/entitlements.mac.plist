@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Electron uses a JIT compiler (V8), and the hardened runtime that
+	     notarization requires blocks JIT by default. This is the one
+	     entitlement current Electron versions need for that; the older
+	     allow-unsigned-executable-memory entitlement is deliberately left
+	     out, since it widens the attack surface and modern Electron (12+)
+	     does not need it. -->
+	<key>com.apple.security.cs.allow-jit</key>
+	<true/>
+</dict>
+</plist>
