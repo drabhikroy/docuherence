@@ -49,12 +49,12 @@ There is no ceiling on collaborators, and attribution survives relaying: work by
 
 ## Install
 
-Download the zip matching your Mac, unzip it, then right click **Open me first.command** and choose Open. That script clears the download quarantine, signs the application locally, copies it into Applications, and opens it. Afterwards Docuherence opens with a double click like anything else.
+Download the zip matching your Mac, unzip it, and open Docuherence like any other application.
 
 - `Docuherence-Mac-AppleSilicon.zip` for Macs with M series chips
 - `Docuherence-Mac-Intel.zip` for older Intel Macs
 
-The unusual first step exists because this application is free and unsigned by Apple, which charges annually for the certificate that would remove it.
+The application is signed with a Developer ID certificate and notarized by Apple, so it opens with a plain double click and no security warning.
 
 ### From source
 
@@ -109,7 +109,6 @@ Every version, name, note, task, comment, and setting is written to disk the mom
 ## Known limits
 
 - macOS only for now. The engine is plain Node with a single dependency and nothing platform bound, so Windows and Linux are a packaging exercise rather than a rewrite.
-- The application is unsigned, hence the one time setup script.
 - Comparison operates on paragraphs. A change to a single word inside a paragraph is shown word by word, but the unit of merge is the paragraph.
 - Presence is coarse by design: it reports that a person has a document open, not where their cursor sits. A shared folder can honestly carry no more than that.
 
