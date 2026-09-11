@@ -33,9 +33,7 @@ operation, and motion that honors your system's reduced motion setting.
 ### Getting started
 
 Download the zip matching your Mac from the assets below, unzip it, and
-open Docuherence like any other application. It is signed with a
-Developer ID certificate and notarized by Apple, so there is nothing to
-click through first.
+open Docuherence like any other application.
 
 To build from source instead:
 
