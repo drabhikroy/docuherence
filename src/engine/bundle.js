@@ -92,12 +92,38 @@ export function importBundle(workspace, bundlePath) {
   const selfPrefix = slug(workspace.config().author);
   const renamed = {};
   const localRefs = store.refs();
+  const localCommits = store.commits();
+
+  // Whether one version grew out of another, walking back through whatever
+  // history is to hand: the arriving commits, and the ones already here.
+  const descendsFrom = (head, ancestor) => {
+    if (!ancestor) return false;
+    const seen = new Set();
+    let walk = [head];
+    while (walk.length) {
+      const id = walk.shift();
+      if (!id || seen.has(id)) continue;
+      if (id === ancestor) return true;
+      seen.add(id);
+      walk.push(...((commits[id] || localCommits[id] || {}).parents || []));
+    }
+    return false;
+  };
+
   for (const [name, head] of Object.entries(manifest.branches)) {
     if (created) { renamed[name] = head; continue; }
     let target;
     if (name.includes('/')) {
       const owner = name.slice(0, name.indexOf('/'));
       target = owner === selfPrefix ? name.slice(owner.length + 1) : name;
+    } else if (descendsFrom(head, localRefs.branches[name])) {
+      // Their work grew straight out of what this copy already holds, so this
+      // is the same line of work moving forward, not a second copy of it. It
+      // used to fork anyway: two people who never disagreed about anything
+      // still ended up with a copy each, and had to combine to read what the
+      // other one wrote. Nothing here is a disagreement, so nothing here
+      // needs settling, and the branch simply moves up.
+      target = name;
     } else {
       target = `${senderPrefix}/${name}`;
     }

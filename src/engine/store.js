@@ -178,7 +178,15 @@ export class Store {
         if (incoming.has(refs.branches[name])) {
           refs.branches[name] = head;
         } else if (!new Set(Object.values(refs.branches)).has(head)) {
-          refs.branches[`${name}@${new Date().toISOString().slice(0, 10)}`] = head;
+          // The parked name carries only a date, so a second divergence on the
+          // same day wrote over the first one and left its versions with no
+          // branch pointing at them. Nothing was deleted, but nothing could
+          // reach it either.
+          const day = new Date().toISOString().slice(0, 10);
+          let parked = `${name}@${day}`;
+          let n = 2;
+          while (refs.branches[parked]) parked = `${name}@${day}-${n++}`;
+          refs.branches[parked] = head;
         }
       }
     }

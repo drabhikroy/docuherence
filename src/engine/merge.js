@@ -118,7 +118,13 @@ export function merge3(baseBlocks, oursBlocks, theirsBlocks) {
     const oursChanged = g.hunks.some(h => h.side === 'ours');
     const theirsChanged = g.hunks.some(h => h.side === 'theirs');
     if (oursKeys === theirsKeys) {
-      out.push(...oursSeg.map(x => ({ ...x, origin: 'both' })));
+      // Both sides made the same change. The wording is settled, but each
+      // side may have left different notes on it, so the other reading rides
+      // along here too wherever the two segments line up block for block.
+      out.push(...oursSeg.map((x, k) => ({
+        ...x, origin: 'both',
+        theirsXml: theirsSeg.length === oursSeg.length ? theirsSeg[k].xml : null,
+      })));
     } else if (!oursChanged || oursKeys === baseKeys) {
       out.push(...theirsSeg.map(x => ({ ...x, origin: 'theirs' })));
     } else if (!theirsChanged || theirsKeys === baseKeys) {
@@ -148,7 +154,18 @@ export function merge3(baseBlocks, oursBlocks, theirsBlocks) {
     if (p >= bT.length) break;
     if (gi < groups.length && groups[gi].bStart === p) continue;
     const oursIdx = mo.get(p);
-    out.push({ ...(oursIdx !== undefined ? oursBlocks[oursIdx] : baseBlocks[p]), origin: 'base' });
+    const theirsIdx = mt.get(p);
+    // The other side's reading of this same paragraph rides along. The block
+    // itself is still taken in our reading, so formatting on this side
+    // survives; what the other reading is needed for is anything it carries
+    // that ours does not, such as a comment somebody left without changing a
+    // word. Without this the paragraph looks unchanged, our copy wins, and
+    // their note is gone with no trace that it ever existed.
+    out.push({
+      ...(oursIdx !== undefined ? oursBlocks[oursIdx] : baseBlocks[p]),
+      origin: 'base',
+      theirsXml: theirsIdx !== undefined ? theirsBlocks[theirsIdx].xml : null,
+    });
     p++;
   }
 

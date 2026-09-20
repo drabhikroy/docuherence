@@ -1,0 +1,224 @@
+// Exercises the main process itself.
+//
+// Every other suite here stops at the bridge: the interface tests mock it and
+// the engine tests sit below it. main.js was the one file nothing reached, and
+// it is where the costly defects have lived. Electron and the engine are stood
+// in for; the file under test is the real one.
+//
+// Run with: npm run test:main, which npm test also runs.
+// It lives in its own folder so the plain test glob does not pick it up: it
+// needs Node's module mocking flag, and every other suite is better off
+// without it.
+
+import test, { mock } from 'node:test';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import {
+  WORK, WORKING_FILE, resetWorkspaceFile,
+  electron, sync, repo, store, edit, bundle,
+} from './mocks/harness.js';
+
+const engine = (name) => new URL(`../../src/engine/${name}`, import.meta.url).href;
+
+resetWorkspaceFile();
+process.env.DOCUHERENCE_HOME = WORK;
+
+mock.module('electron', { namedExports: electron });
+mock.module(engine('sync.js'), { namedExports: sync.module });
+mock.module(engine('repo.js'), { namedExports: { Workspace: repo.Workspace } });
+mock.module(engine('store.js'), { namedExports: store });
+mock.module(engine('edit.js'), { namedExports: edit });
+mock.module(engine('bundle.js'), { namedExports: bundle });
+
+// The sync loop and the heartbeat are intervals. Holding on to their callbacks
+// lets a test run one pass without waiting for the clock.
+const intervals = [];
+const realSetInterval = global.setInterval;
+global.setInterval = (fn, ms) => {
+  intervals.push({ fn, ms });
+  const t = realSetInterval(() => {}, 1e9);
+  t.unref();
+  return t;
+};
+
+await import('../../main.js');
+await new Promise(r => setImmediate(r));
+
+const call = (name, ...args) => electron.handlers.get(name)(null, ...args);
+const syncPass = () => intervals.find(i => i.ms === 15_000).fn();
+const heartbeat = () => intervals.filter(i => i.ms === 10_000).at(-1).fn();
+const touch = (when) => fs.utimesSync(WORKING_FILE, new Date(when), new Date(when));
+
+// ---- Two collaborators on one machine ---------------------------------------
+
+test('a second instance can be given a workspace of its own', () => {
+  // Without this the two collaborators share one workspace and one author name,
+  // and testing collaboration on a single machine is impossible.
+  assert.deepEqual(electron.calls.setPath.at(-1), ['userData', WORK]);
+});
+
+// ---- What records a version -------------------------------------------------
+// Two things record on purpose: the watcher, when the person saves in their
+// editor, and Save as a version on the page. Everything else records only to
+// keep work that would otherwise be destroyed.
+
+test('opening in an editor neither replaces the file nor records it', () => {
+  repo.setWorkingMeta({ branch: 'main', file: WORKING_FILE });
+  repo.log.checkouts.length = 0;
+  repo.log.commits.length = 0;
+  call('doc:open', 'doc1', 'main');
+  assert.deepEqual(repo.log.checkouts, [], 'the file was replaced');
+  assert.deepEqual(repo.log.commits, [], 'the handover was recorded without being asked');
+});
+
+test('opening a copy that is not checked out still checks it out', () => {
+  // The guard must not turn a genuine change of copy into a refusal to switch.
+  repo.setWorkingMeta({ branch: 'review', file: WORKING_FILE });
+  repo.log.checkouts.length = 0;
+  call('doc:open', 'doc1', 'main');
+  assert.deepEqual(repo.log.checkouts.at(-1), ['doc1', 'main']);
+  repo.setWorkingMeta({ branch: 'main', file: WORKING_FILE });
+});
+
+test('reading a document records nothing at all', () => {
+  repo.setDirty(true);
+  repo.log.commits.length = 0;
+  repo.log.checkouts.length = 0;
+  call('doc:model', 'doc1', 'main');
+  repo.setDirty(false);
+  assert.deepEqual(repo.log.commits, [], 'looking at a document recorded a version');
+  assert.deepEqual(repo.log.checkouts, [], 'looking at a document replaced the file');
+});
+
+test('work the person never saved is not turned into a version behind them', () => {
+  // Writing page edits into the file so an editor can open them is not saving.
+  repo.setDirty(true);
+  repo.log.commits.length = 0;
+  sync.setArriving(null);
+  syncPass();
+  repo.setDirty(false);
+  assert.deepEqual(repo.log.commits, [], 'unsaved work was recorded without being asked');
+});
+
+test('switching copies keeps work that was never saved', () => {
+  repo.setDirty(true);
+  repo.log.commits.length = 0;
+  call('doc:checkout', 'doc1', 'review');
+  repo.setDirty(false);
+  assert.deepEqual(repo.log.commits.at(-1), ['doc1', 'Saved outside Docuherence'],
+    'the file was replaced and the unsaved work went with it');
+});
+
+test('switching copies with nothing unsaved records nothing', () => {
+  repo.log.commits.length = 0;
+  call('doc:checkout', 'doc1', 'review');
+  assert.deepEqual(repo.log.commits, [], 'a version appeared out of nothing');
+});
+
+// ---- Work reaching the other side -------------------------------------------
+
+test('a version recorded from a save in an editor reaches the folder', () => {
+  sync.log.pushes.length = 0;
+  const watcher = sync.watchers.at(-1);
+  assert.ok(watcher, 'opening the document should have started a watcher');
+  watcher.opts.onVersion({ id: 'c2', label: 'Version 3' });
+  assert.deepEqual(sync.log.pushes, ['doc1']);
+});
+
+test('a missing collaboration folder neither throws nor loses the work', () => {
+  sync.setPushFails(true);
+  sync.log.pushes.length = 0;
+  const watcher = sync.watchers.at(-1);
+  assert.doesNotThrow(() => watcher.opts.onVersion({ id: 'c3', label: 'Version 4' }));
+  assert.deepEqual(sync.log.pushes, [], 'nothing should have reached the folder');
+
+  sync.setPushFails(false);
+  syncPass();
+  assert.deepEqual(sync.log.pushes, ['doc1'], 'the held work was never retried');
+});
+
+test('a quiet workspace costs nothing on a sync pass', () => {
+  sync.log.pushes.length = 0;
+  const before = sync.log.pulls;
+  syncPass();
+  assert.equal(sync.log.pulls, before + 1, 'the pass should still pull');
+  assert.deepEqual(sync.log.pushes, [], 'nothing changed, so nothing should be pushed');
+});
+
+// ---- Work arriving ----------------------------------------------------------
+
+test('a pull that brings new work updates the file the person opens', () => {
+  repo.log.checkouts.length = 0;
+  sync.setArriving('c9');
+  syncPass();
+  sync.setArriving(null);
+  assert.deepEqual(repo.log.checkouts.at(-1), ['doc1', 'main'],
+    'the timeline moved but the working copy was left on the old version');
+});
+
+test('an arriving version never replaces a file holding unsaved work', () => {
+  repo.setDirty(true);
+  repo.log.checkouts.length = 0;
+  sync.setArriving('c77');
+  syncPass();
+  sync.setArriving(null);
+  repo.setDirty(false);
+  assert.deepEqual(repo.log.checkouts, [],
+    'the file was replaced and the unsaved work went with it');
+});
+
+test('a pull that brings nothing leaves the working copy alone', () => {
+  sync.setArriving(null);
+  repo.log.checkouts.length = 0;
+  syncPass();
+  assert.deepEqual(repo.log.checkouts, [],
+    'the file was replaced even though nothing new arrived');
+});
+
+// ---- Editing on the page ----------------------------------------------------
+
+test('a structural edit is refused when the document moved underneath it', () => {
+  const stale = call('doc:structure', 'doc1', 'insert', 0, 'text', 'a fingerprint that cannot match');
+  assert.deepEqual(stale, { stale: true });
+});
+
+test('a structural edit proceeds when the fingerprint matches', () => {
+  const { fingerprint } = call('doc:model', 'doc1', 'main');
+  const r = call('doc:structure', 'doc1', 'insert', 0, 'text', fingerprint);
+  assert.ok(!r.stale, 'a matching fingerprint was refused');
+  assert.ok(r.fingerprint, 'the caller needs the new fingerprint to keep editing');
+});
+
+test('a refused edit hands back what the page needs to catch up', () => {
+  const r = call('doc:applyEdits', 'doc1', [], null, 'a fingerprint that cannot match');
+  assert.equal(r.stale, true);
+  assert.ok(r.fingerprint, 'the page was left with no way to recover');
+  assert.ok(r.model, 'the page was left with no fresh model');
+});
+
+// ---- Presence means editing right now ---------------------------------------
+
+test('a document left open all session stops claiming an editor is at work', () => {
+  // Nothing tells the application that an editor was closed, so the heartbeat
+  // followed the session and every document ever opened kept announcing.
+  touch(Date.now() - 60 * 60 * 1000);
+  sync.log.presenceClears.length = 0;
+  sync.log.presenceWrites.length = 0;
+  heartbeat();
+  assert.deepEqual(sync.log.presenceWrites, [], 'an idle file still announced an editor');
+  assert.deepEqual(sync.log.presenceClears, ['doc1'], 'the stale claim was never withdrawn');
+});
+
+test('touching the file starts the announcement again', () => {
+  touch(Date.now());
+  sync.log.presenceWrites.length = 0;
+  heartbeat();
+  assert.deepEqual(sync.log.presenceWrites, ['doc1'], 'a file being worked on went unannounced');
+});
+
+test('closing the window stops announcing that this person is editing', () => {
+  sync.log.presenceClears.length = 0;
+  electron.appEvents.get('window-all-closed')();
+  assert.deepEqual(sync.log.presenceClears, ['doc1'],
+    'the presence file was left behind, so a closed window keeps claiming to edit');
+});

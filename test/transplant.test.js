@@ -39,6 +39,19 @@ function imageParagraph(rId) {
     '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
 }
 
+// Puts a block at the end of the body, ahead of the section properties.
+// These fixtures used to anchor on the literal string <w:sectPr/>, which
+// stopped appearing the moment a created document gained a real page size.
+// Nothing failed at the point of insertion; the replace simply matched
+// nothing and four tests went on to assert against documents with no picture
+// in them. An anchor that can silently match nothing is the fragile part.
+function appendBlock(docXml, blockXml) {
+  const sect = docXml.lastIndexOf('<w:sectPr');
+  const at = sect === -1 ? docXml.lastIndexOf('</w:body>') : sect;
+  if (at === -1) throw new Error('no body to append to');
+  return docXml.slice(0, at) + blockXml + docXml.slice(at);
+}
+
 // Appends an image part, its relationship, its content type, and a drawing
 // paragraph to the end of an existing minimal docx.
 function appendImage(buf, { rId, mediaName, bytes }) {
@@ -53,8 +66,7 @@ function appendImage(buf, { rId, mediaName, bytes }) {
     zip.updateFile('[Content_Types].xml', Buffer.from(
       ct.replace('</Types>', '<Default Extension="png" ContentType="image/png"/></Types>'), 'utf8'));
   }
-  const doc = zip.readAsText('word/document.xml')
-    .replace('<w:sectPr/>', imageParagraph(rId) + '<w:sectPr/>');
+  const doc = appendBlock(zip.readAsText('word/document.xml'), imageParagraph(rId));
   zip.updateFile('word/document.xml', Buffer.from(doc, 'utf8'));
   return zip.toBuffer();
 }
@@ -159,7 +171,7 @@ test('a reference to a missing part is pruned rather than left dangling', () => 
   const zip = new AdmZip(fs.readFileSync(wp));
   const drawing = imageParagraph('rId99').slice('<w:p><w:r>'.length, -'</w:r></w:p>'.length);
   const para = `<w:p><w:r><w:t xml:space="preserve">Caption text</w:t>${drawing}</w:r></w:p>`;
-  const doc = zip.readAsText('word/document.xml').replace('<w:sectPr/>', para + '<w:sectPr/>');
+  const doc = appendBlock(zip.readAsText('word/document.xml'), para);
   zip.updateFile('word/document.xml', Buffer.from(doc, 'utf8'));
   fs.writeFileSync(wp, zip.toBuffer());
   ws.commitWorkingFile(docId, { author: 'Abhik', message: 'Paragraph with a dead picture' });

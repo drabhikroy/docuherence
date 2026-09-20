@@ -182,11 +182,21 @@ test('conflicting merge keeps both readings as native tracked changes', () => {
   const store = ws.store(docId);
   const mergedDoc = readDocx(store.getObject(commit.blob));
   const texts = mergedDoc.blocks.map(b => b.text);
-  assert.ok(texts.some(t => t.includes('per owner')));
-  assert.ok(texts.some(t => t.includes('per counsel')));
+  const xml = mergedDoc.blocks.map(b => b.xml).join('');
+
+  // The clause is rebuilt once with only the disputed word marked, rather
+  // than struck out whole and written again underneath. Reading the blocks
+  // back as plain text runs the struck word straight into the added one, so
+  // this asks the markup which word belongs to whom rather than asking the
+  // text, which can no longer tell them apart.
+  assert.equal(mergedDoc.blocks.length, 3, 'the clause was rebuilt, not duplicated');
+  assert.equal(texts.filter(t => t.includes('Clause 2 per')).length, 1,
+    'the words both sides agree on are written once');
+  assert.match(xml, /<w:delText[^>]*>owner<\/w:delText>/, 'this side word is struck out');
+  assert.match(xml, /<w:ins\b[\s\S]*?<w:t[^>]*>counsel<\/w:t>/, 'the incoming word is added');
+
   // The two readings arrive as Word revision marks attributed to their
   // authors, ready for Word's own Accept and Reject buttons.
-  const xml = mergedDoc.blocks.map(b => b.xml).join('');
   assert.ok(xml.includes('<w:del '), 'this branch reading is a tracked deletion');
   assert.ok(xml.includes('<w:ins '), 'the incoming reading is a tracked insertion');
   assert.ok(xml.includes('w:author="abhik"'), 'the deletion carries its author');
@@ -260,6 +270,62 @@ test('two person round trip through a sync folder ends in one merged version', (
   assert.equal(pullFromSyncFolder(wsA).length, 0);
 });
 
+test('work that only moves forward reaches the other person without combining', () => {
+  const rootA = tmp('ffA'), rootB = tmp('ffB'), shared = tmp('ffShared');
+  const wsA = new Workspace(rootA), wsB = new Workspace(rootB);
+  wsA.setConfig({ ...wsA.config(), author: 'Abhik', syncFolder: shared });
+  wsB.setConfig({ ...wsB.config(), author: 'Priya', syncFolder: shared });
+
+  const src = path.join(rootA, 'notes.docx');
+  fs.writeFileSync(src, makeDocx(['A first line']));
+  const docId = wsA.addDocument(src, { author: 'Abhik' });
+  pushToSyncFolder(wsA, docId);
+  pullFromSyncFolder(wsB);
+
+  // Abhik writes more. Priya has changed nothing at all, so there is no
+  // disagreement here and nothing for her to settle.
+  fs.writeFileSync(wsA.workingPath(docId, 'main'), makeDocx(['A first line', 'And a second']));
+  wsA.commitWorkingFile(docId, { author: 'Abhik' });
+  pushToSyncFolder(wsA, docId);
+  pullFromSyncFolder(wsB);
+
+  // His work used to arrive as a copy of its own, so two people who agreed
+  // about everything still had to combine before either could read the other.
+  assert.deepEqual(Object.keys(wsB.store(docId).refs().branches), ['main'],
+    'no second copy is invented where there was no disagreement');
+
+  // And the file she opens holds it, without her asking for anything.
+  wsB.checkout(docId, 'main');
+  const onScreen = readDocx(fs.readFileSync(wsB.workingPath(docId, 'main')));
+  assert.deepEqual(onScreen.blocks.map(b => b.text), ['A first line', 'And a second']);
+});
+
+test('a real disagreement still arrives as a copy of its own', () => {
+  const rootA = tmp('dvA'), rootB = tmp('dvB'), shared = tmp('dvShared');
+  const wsA = new Workspace(rootA), wsB = new Workspace(rootB);
+  wsA.setConfig({ ...wsA.config(), author: 'Abhik', syncFolder: shared });
+  wsB.setConfig({ ...wsB.config(), author: 'Priya', syncFolder: shared });
+
+  const src = path.join(rootA, 'notes.docx');
+  fs.writeFileSync(src, makeDocx(['Shared opening']));
+  const docId = wsA.addDocument(src, { author: 'Abhik' });
+  pushToSyncFolder(wsA, docId);
+  pullFromSyncFolder(wsB);
+
+  // Both write from the same starting point, which is a genuine fork.
+  wsB.checkout(docId, 'main');
+  fs.writeFileSync(wsB.workingPath(docId, 'main'), makeDocx(['Priya rewrote the opening']));
+  wsB.commitWorkingFile(docId, { author: 'Priya' });
+  pushToSyncFolder(wsB, docId);
+
+  fs.writeFileSync(wsA.workingPath(docId, 'main'), makeDocx(['Abhik rewrote the opening']));
+  wsA.commitWorkingFile(docId, { author: 'Abhik' });
+  pullFromSyncFolder(wsA);
+
+  assert.ok(wsA.store(docId).refs().branches['priya/main'],
+    'her reading is kept beside his rather than overwriting it');
+});
+
 test('import of a corrupt working save is refused', () => {
   const root = tmp('corrupt');
   const ws = new Workspace(root);
@@ -268,4 +334,42 @@ test('import of a corrupt working save is refused', () => {
   const docId = ws.addDocument(src);
   fs.writeFileSync(ws.workingPath(docId, 'main'), Buffer.from('not a zip at all'));
   assert.throws(() => ws.commitWorkingFile(docId));
+});
+
+test('arriving work lands marked as a review, with only the changed words touched', () => {
+  const root = tmp('marked');
+  const ws = new Workspace(root);
+  const src = path.join(root, 'notes.docx');
+  const base = ['An opening line', 'Live concerts were central to the identity', 'A closing line'];
+  fs.writeFileSync(src, makeDocx(base));
+  const docId = ws.addDocument(src, { author: 'Abhik' });
+  const was = ws.store(docId).refs().branches.main;
+
+  // A collaborator's version, as it would arrive through the folder.
+  const store = ws.store(docId);
+  const theirs = [...base];
+  theirs[1] = 'Live concerts were the primary identity mechanism';
+  store.addCommit({
+    blob: store.putObject(makeDocx(theirs)),
+    parents: [was], branch: 'main', author: 'Priya', message: 'Arrived by sync',
+  });
+
+  const p = ws.checkoutShowingChanges(docId, 'main', was);
+  const blocks = readDocx(fs.readFileSync(p)).blocks;
+  const xml = blocks.map(b => b.xml).join('');
+
+  // Three paragraphs, not six: the rewritten one appears once with the
+  // difference inside it rather than struck out whole and repeated.
+  assert.equal(blocks.length, 3, 'nothing is doubled');
+  assert.ok(xml.includes('w:author="Priya"'), 'the marks carry her name');
+  assert.ok(xml.includes('<w:delText'), 'her removed words are struck through');
+  assert.ok(/<w:ins\s/.test(xml), 'her new words are marked as added');
+  // The paragraphs she never touched carry no marks at all.
+  assert.ok(!/<w:(?:ins|del)\s/.test(blocks[0].xml), 'the opening is left alone');
+  assert.ok(!/<w:(?:ins|del)\s/.test(blocks[2].xml), 'the closing is left alone');
+
+  // The marked file is this application's doing, not the person's, so it must
+  // neither look like unsaved work nor record itself as a version.
+  assert.equal(ws.commitWorkingFile(docId, { author: 'Abhik' }), null,
+    'the marks do not become a version of their own');
 });

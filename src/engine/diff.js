@@ -6,6 +6,14 @@
 
 // Myers greedy diff over arrays of strings. Returns an edit script of
 // { op: 'eq' | 'del' | 'ins', a, b } entries indexed into both inputs.
+// Above this many edits the search is abandoned and the two sides are reported
+// as one wholesale replacement. The algorithm keeps a copy of its frontier for
+// every step so it can walk back, which costs memory proportional to the square
+// of the number of edits. On a document someone rewrote from top to bottom that
+// grows fast enough to take the application down, and a comparison that never
+// returns is worse than a coarse one that does.
+const MAX_EDITS = 3000;
+
 export function myersDiff(a, b) {
   const n = a.length, m = b.length;
   const max = n + m;
@@ -27,6 +35,12 @@ export function myersDiff(a, b) {
       while (x < n && y < m && a[x] === b[y]) { x++; y++; }
       v.set(k, x);
       if (x >= n && y >= m) { dFound = d; break outer; }
+    }
+    if (d >= MAX_EDITS) {
+      const whole = [];
+      for (let i = 0; i < n; i++) whole.push({ op: 'del', a: i });
+      for (let j = 0; j < m; j++) whole.push({ op: 'ins', b: j });
+      return whole;
     }
   }
   // Backtrack through the saved frontier to recover the actual script.
@@ -88,6 +102,18 @@ export function similarity(a, b) {
   return inter / (sa.size + sb.size - inter);
 }
 
+// The comments a block points at, by the number the document knows them by.
+// Read with a regular expression rather than by asking the docx reader,
+// because that reader already leans on this file and the two must not lean on
+// each other.
+function commentsOn(block) {
+  const ids = new Set();
+  const xml = block && block.xml;
+  if (!xml) return ids;
+  for (const m of xml.matchAll(/<w:commentReference\s+w:id="(-?\d+)"/g)) ids.add(m[1]);
+  return ids;
+}
+
 // Compares two block lists and produces a human oriented change list:
 // unchanged, edited (with word segments), inserted, deleted, moved.
 export function compareBlocks(oldBlocks, newBlocks) {
@@ -102,7 +128,25 @@ export function compareBlocks(oldBlocks, newBlocks) {
   let i = 0;
   while (i < script.length) {
     if (script[i].op === 'eq') {
-      rows.push({ type: 'same', a: script[i].a, b: script[i].b, text: aTexts[script[i].a] });
+      const a = script[i].a, b = script[i].b;
+      // A paragraph whose words are untouched can still have changed: somebody
+      // may have left a comment on it. Comments are not text and carry no
+      // text, so every measure of difference here read such a version as
+      // nothing at all: no added, no removed, no edited, above a version that
+      // plainly said somebody had done something.
+      const gained = commentsOn(newBlocks[b]), lost = commentsOn(oldBlocks[a]);
+      const added = [...gained].filter(id => !lost.has(id)).length;
+      const removed = [...lost].filter(id => !gained.has(id)).length;
+      if (added || removed) {
+        rows.push({
+          type: 'commented', a, b, text: aTexts[a], added, removed,
+          // The numbers of the comments that arrived, so a caller holding the
+          // package can say what they ask rather than only that they exist.
+          addedIds: [...gained].filter(id => !lost.has(id)),
+        });
+      } else {
+        rows.push({ type: 'same', a, b, text: aTexts[a] });
+      }
       i++;
       continue;
     }
@@ -138,9 +182,17 @@ export function compareBlocks(oldBlocks, newBlocks) {
   // move. Marking it as such saves the reader from re-reading it twice.
   const delRows = rows.filter(r => r.type === 'deleted' && r.text.trim());
   const insRows = rows.filter(r => r.type === 'inserted' && r.text.trim());
+  // Each insertion can be the destination of one move only. Without this, a
+  // document repeating the same line twice had both deletions claim the same
+  // insertion, and the second pairing overwrote the first.
+  const claimed = new Set();
   for (const d of delRows) {
-    const match = insRows.find(r => r.type === 'inserted' && r.text === d.text);
-    if (match) { d.type = 'movedFrom'; match.type = 'movedTo'; match.pair = d.a; d.pair = match.b; }
+    const match = insRows.find(r =>
+      r.type === 'inserted' && r.text === d.text && !claimed.has(r));
+    if (match) {
+      claimed.add(match);
+      d.type = 'movedFrom'; match.type = 'movedTo'; match.pair = d.a; d.pair = match.b;
+    }
   }
   // A paragraph that moved AND changed still deserves to read as one edit
   // rather than an unrelated delete and insert far apart, so leftovers get a
@@ -160,12 +212,13 @@ export function compareBlocks(oldBlocks, newBlocks) {
       rows.splice(rows.indexOf(best), 1);
     }
   }
-  const stats = { inserted: 0, deleted: 0, edited: 0, moved: 0 };
+  const stats = { inserted: 0, deleted: 0, edited: 0, moved: 0, commented: 0 };
   for (const r of rows) {
     if (r.type === 'inserted') stats.inserted++;
     else if (r.type === 'deleted') stats.deleted++;
     else if (r.type === 'edited') stats.edited++;
     else if (r.type === 'movedTo') stats.moved++;
+    else if (r.type === 'commented') stats.commented += r.added + r.removed;
   }
   return { rows, stats };
 }

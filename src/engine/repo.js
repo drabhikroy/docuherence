@@ -8,13 +8,63 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { Store, sha256 } from './store.js';
-import { readDocx, buildDocx, makeDocx, conflictParagraph, shadeBlock, wrapTracked } from './docx.js';
+import { readDocx, buildDocx, makeDocx, wrapTracked, wordLevelConflict,
+         commentIdsIn, withoutComments, graftComments } from './docx.js';
 import { createTransplanter } from './transplant.js';
 import { compareBlocks } from './diff.js';
 import { merge3 } from './merge.js';
+import { markChanges } from './tracked.js';
+import { similarity } from './diff.js';
 
-const CONFLICT_OURS_FILL = 'FDE7DA';
-const CONFLICT_THEIRS_FILL = 'DAE8F5';
+// Rebuilds a disagreement as one set of paragraphs with only the differing
+// words marked, or returns null when that cannot be done honestly.
+//
+// Two conditions have to hold. The two readings must line up paragraph for
+// paragraph, since pairing a different number of them would be guesswork
+// about which answers which. And each pair must still be recognisably the
+// same paragraph: below the threshold the two are not one paragraph edited
+// but two unrelated ones, and a word comparison of those produces a jumble
+// of shared articles and prepositions that reads as though both people wrote
+// nonsense.
+const SAME_PARAGRAPH = 0.35;
+
+function markChangedWords(ours, theirs, oursAuthor, theirsAuthor, nextId) {
+  if (!ours.length || ours.length !== theirs.length) return null;
+  const out = [];
+  for (let i = 0; i < ours.length; i++) {
+    const a = ours[i], b = theirs[i];
+    if (!a.xml.startsWith('<w:p') || !b.xml.startsWith('<w:p')) return null;
+    if (similarity(a.text, b.text) < SAME_PARAGRAPH) return null;
+    const built = wordLevelConflict(a.xml, b.xml, oursAuthor, theirsAuthor, nextId());
+    if (!built) return null;
+    out.push(built);
+  }
+  return out;
+}
+
+// A paragraph taken in this copy's reading may still be one the other person
+// left a note on. Their notes are carried onto it; the paragraph itself is
+// not replaced, so formatting on this side survives, and no comment turns an
+// untouched paragraph into a disagreement.
+//
+// Notes both sides already share keep the id they were written with, so an
+// id this copy already refers to is one of those and is left alone rather
+// than arriving a second time.
+function withIncomingComments(item, tp) {
+  if (!item.theirsXml) return item.xml;
+  const mine = commentIdsIn(item.xml);
+  if (!commentIdsIn(item.theirsXml).length) return item.xml;
+  // Numbers are renumbered against this copy as the block comes across, and a
+  // note this copy already holds is recognised by what it says and keeps the
+  // number it already has. So after this call, a number appearing on both
+  // sides really is one note, and graftComments can drop it safely.
+  const theirs = tp.remapBlock(item.theirsXml);
+  // When the two readings are the same paragraph apart from the notes on it,
+  // their version can be taken whole and the commenter's own anchoring is
+  // kept exactly as they placed it.
+  if (!mine.length && withoutComments(theirs) === withoutComments(item.xml)) return theirs;
+  return graftComments(item.xml, theirs);
+}
 
 export class Workspace {
   constructor(root) {
@@ -155,7 +205,11 @@ export class Workspace {
 
   // Creates a brand new blank document tracked from its first breath.
   createDocument(title, { author } = {}) {
-    const buf = makeDocx([title, '']);
+    // A blank page, not a page with the title typed on it. The name belongs
+    // to the document, is kept in its metadata and shown in the sidebar, and
+    // writing it into the body made it the person's first paragraph, which
+    // they then had to delete before they could start.
+    const buf = makeDocx(['']);
     const docId = crypto.randomUUID().slice(0, 8);
     const dir = path.join(this.root, 'repos', docId);
     const store = Store.init(dir, { title, created: Date.now() });
@@ -195,6 +249,34 @@ export class Workspace {
     return p;
   }
 
+  // The same, except that whatever changed between fromCommitId and the head
+  // of the branch is marked in the file as a tracked change by whoever made
+  // it. Used when a collaborator's work arrives: the person opens their
+  // document and sees their colleague's edits struck through and underlined,
+  // to accept or reject as they would any review.
+  //
+  // The marked file deliberately does not match the version it came from, so
+  // its hash is recorded in the working metadata. Without that, every later
+  // check would read the difference as work the person typed and never saved:
+  // arriving versions would stop updating the file, the interface would claim
+  // unsaved changes forever, and the next save would record the marks as
+  // though they were content somebody wrote.
+  checkoutShowingChanges(docId, branch, fromCommitId) {
+    const p = this.checkout(docId, branch);
+    const store = this.store(docId);
+    const refs = store.refs();
+    const headId = refs.branches[branch];
+    const head = store.commits()[headId];
+    const from = store.commits()[fromCommitId];
+    if (!from || !head || fromCommitId === headId) return p;
+    const marked = markChanges(store.getObject(from.blob), store.getObject(head.blob),
+      head.author || 'a collaborator');
+    if (!marked) return p;
+    fs.writeFileSync(p, marked);
+    this.writeWorkingMeta(docId, { branch, base: headId, file: p, marked: sha256(marked) });
+    return p;
+  }
+
   // Called when the working file changes on disk. Skips no op saves by
   // comparing content hashes, so touching the file does not spawn versions.
   commitWorkingFile(docId, { author, message } = {}) {
@@ -206,7 +288,12 @@ export class Workspace {
     const buf = fs.readFileSync(p);
     let baseId = refs.branches[branch];
     const head = store.commits()[baseId];
-    if (head && sha256(buf) === head.blob) return null;
+    // A file that is byte for byte the recorded version is not a save. Neither
+    // is one that is exactly the marked reading of that version written by
+    // checkoutShowingChanges: the marks came from here, not from the person.
+    const onDisk = sha256(buf);
+    if (head && onDisk === head.blob) return null;
+    if (wm && wm.marked && onDisk === wm.marked) return null;
     readDocx(buf); // refuses to record a half written or corrupt save
 
     // Collision detection, in the manner of Simul Docs: the branch moved
@@ -229,7 +316,7 @@ export class Workspace {
     const blob = store.putObject(buf);
     const c = store.addCommit({
       blob, parents: [baseId], branch,
-      author: author || 'me', message: message || 'Saved in Word',
+      author: author || 'me', message: message || 'Saved in your editor',
     });
     if (parallelBranch) store.setHead(branch);
     this.writeWorkingMeta(docId, { branch, base: c.id, file: p });
@@ -310,7 +397,10 @@ export class Workspace {
     const branch = refs.head;
     const c = store.addCommit({
       blob: target.blob, parents: [refs.branches[branch]], branch,
-      author: author || 'me', message: `Reverted to ${target.label}`,
+      author: author || 'me',
+      message: `Went back to the version ${target.author || 'someone'} saved on `
+        + new Date(target.ts).toLocaleDateString(undefined,
+          { day: 'numeric', month: 'short', year: 'numeric' }),
     });
     this.checkout(docId, branch);
     return c;
@@ -321,6 +411,7 @@ export class Workspace {
     const refs = store.refs();
     const branch = refs.head;
     const head = store.commits()[refs.branches[branch]];
+    if (!head) throw new Error('There is no version to mark as a milestone yet');
     return store.addCommit({
       blob: head.blob, parents: [refs.branches[branch]], branch,
       author: author || 'me', message: message || 'Published milestone', published: true, ts,
@@ -343,7 +434,18 @@ export class Workspace {
   compare(docId, oldCommitId, newCommitId) {
     const oldDoc = this.versionBlocks(docId, oldCommitId);
     const newDoc = this.versionBlocks(docId, newCommitId);
-    return compareBlocks(oldDoc.blocks, newDoc.blocks);
+    const result = compareBlocks(oldDoc.blocks, newDoc.blocks);
+    // A paragraph that only gained a comment is reported by the comparison as
+    // having gained one, which is true and not much use on its own. The words
+    // of the comment live in a different part of the package, so they are
+    // attached here, where both are to hand.
+    for (const row of result.rows) {
+      if (row.type !== 'commented' || !row.addedIds) continue;
+      row.comments = row.addedIds
+        .map(id => (newDoc.comments || {})[id])
+        .filter(Boolean);
+    }
+    return result;
   }
 
   // Merges sourceBranch into targetBranch. Clean regions splice together
@@ -378,24 +480,32 @@ export class Workspace {
         // Conflicts are written as native tracked changes: this branch's
         // reading as deletions by its author, the incoming reading as
         // insertions by its author. Word's own Accept and Reject buttons
-        // then settle each conflict, exactly as a reviewer already knows
-        // how to do. Blocks that arrive with tracked changes of their own
-        // cannot be nested, so those fall back to shaded markers.
-        const oursWrapped = c.ours.map(b => wrapTracked(b.xml, 'del', oursAuthor, trackId += 500));
-        const theirsWrapped = c.theirs.map(b => wrapTracked(tp.remapBlock(b.xml), 'ins', theirsAuthor, trackId += 500));
-        if (oursWrapped.every(Boolean) && theirsWrapped.every(Boolean)) {
-          xmls.push(...oursWrapped, ...theirsWrapped);
+        // then settle each conflict, exactly as a reviewer already knows how
+        // to do, and that is the only thing a merged document ever contains.
+        //
+        // There was a fallback here that wrote shaded marker paragraphs when
+        // a block already carried somebody's unaccepted changes. It was a
+        // trap. Combining twice without settling in between put one set of
+        // markers inside another, and by then the first set was ordinary
+        // text that nobody could tell from the writing around it. Layering
+        // revisions is now handled in wrapTracked, so the path that produced
+        // that mess is gone rather than merely harder to reach.
+        const incoming = c.theirs.map(b => ({ ...b, xml: tp.remapBlock(b.xml) }));
+        const wordLevel = markChangedWords(c.ours, incoming, oursAuthor, theirsAuthor,
+          () => (trackId += 500));
+        if (wordLevel) {
+          xmls.push(...wordLevel);
         } else {
-          xmls.push(conflictParagraph(`[Conflict: version on ${targetBranch}]`, CONFLICT_OURS_FILL));
-          for (const b of c.ours) xmls.push(shadeBlock(b.xml, CONFLICT_OURS_FILL));
-          xmls.push(conflictParagraph(`[Conflict: version on ${sourceBranch}]`, CONFLICT_THEIRS_FILL));
-          for (const b of c.theirs) xmls.push(shadeBlock(tp.remapBlock(b.xml), CONFLICT_THEIRS_FILL));
-          xmls.push(conflictParagraph('[End of conflict: keep one reading and delete the rest]', 'EEEEEE'));
+          // Paragraphs that cannot be rebuilt word by word, because they hold
+          // a picture, a field, a footnote or a comment anchor, keep both
+          // readings whole. Coarse and readable beats fine and wrong.
+          xmls.push(...c.ours.map(b => wrapTracked(b.xml, 'del', oursAuthor, trackId += 500)));
+          xmls.push(...incoming.map(b => wrapTracked(b.xml, 'ins', theirsAuthor, trackId += 500)));
         }
       } else if (item.origin === 'theirs') {
         xmls.push(tp.remapBlock(item.xml));
       } else {
-        xmls.push(item.xml);
+        xmls.push(withIncomingComments(item, tp));
       }
     }
     tp.finalize();
@@ -404,9 +514,11 @@ export class Workspace {
     const c = store.addCommit({
       blob, parents: [oursId, theirsId], branch: targetBranch,
       author: author || 'me',
+      // Named for the person whose work came in rather than for the branch it
+      // came from. Merged jerry-garcia/main tells a writer nothing.
       message: conflicts.length
-        ? `Merged ${sourceBranch}: ${conflicts.length} conflict${conflicts.length === 1 ? '' : 's'} to resolve`
-        : `Merged ${sourceBranch}`,
+        ? `Combined work from ${theirsAuthor}: ${conflicts.length} disagreement${conflicts.length === 1 ? '' : 's'} to settle`
+        : `Combined work from ${theirsAuthor}`,
     });
     store.setHead(targetBranch);
     this.checkout(docId, targetBranch);

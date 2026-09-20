@@ -193,12 +193,14 @@ test('compare flow: pick two layers, run, read word level changes', async () => 
   assert.ok(doc.body.textContent.includes('1 added'));
 });
 
-test('tasks tab adds a task through the composer', async () => {
+test('a task is added through the composer under comments', async () => {
+  // Tasks stopped being a destination of its own: it is a note about the
+  // document rather than a place to work, so it sits beside the comments.
   const { window, calls } = await boot();
   const doc = window.document;
   doc.querySelector('.docitem').click();
   await new Promise(r => setTimeout(r, 20));
-  doc.querySelector('[data-tab="tasks"]').click();
+  doc.querySelector('[data-tab="discussion"]').click();
   await new Promise(r => setTimeout(r, 10));
   doc.querySelector('#task-text').value = 'Proof the abstract';
   doc.querySelector('#task-add').click();
@@ -508,7 +510,7 @@ test('the brand carries the new name and tagline', async () => {
   const doc = window.document;
   const brand = doc.querySelector('.brand');
   assert.ok(brand.textContent.includes('Docuherence'));
-  assert.ok(brand.textContent.includes('Branch freely. Merge with coherence.'));
+  assert.ok(brand.textContent.includes('Every version of your document, kept.'));
   assert.ok(brand.querySelector('svg.mark'), 'the branch and merge mark sits beside the name');
 });
 

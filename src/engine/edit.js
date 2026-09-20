@@ -19,7 +19,11 @@ import { splitBody, readDocx, buildDocx, decodeEntities, encodeEntities } from '
 // preserve: revision marks, field codes, notes, embedded objects, drawings,
 // and content controls. Rewriting run text inside any of these risks breaking
 // the structure that owns it.
-const UNSAFE = /<w:(?:ins|del|moveFrom|moveTo|fldChar|instrText|footnoteReference|endnoteReference|commentReference|drawing|object|pict|sdt)\b/;
+// pPrChange and rPrChange are revision marks too: they record what the
+// formatting used to be before someone changed it with Track Changes on. They
+// were missing from this list, so a paragraph carrying only a tracked
+// formatting change was treated as ordinary and editable.
+const UNSAFE = /<w:(?:ins|del|moveFrom|moveTo|fldChar|instrText|footnoteReference|endnoteReference|commentReference|drawing|object|pict|sdt|pPrChange|rPrChange)\b/;
 
 // Pulls an attribute value from an element's opening tag.
 function attr(xml, tag, name) {
@@ -32,9 +36,24 @@ function attr(xml, tag, name) {
 // The paragraph properties element, which carries the named style, the
 // justification, and list membership. Returned whole so it is handed back
 // unchanged.
+// Word nests a whole pPr inside pPrChange when Track Changes records a
+// formatting change, so the first closing tag is not necessarily the right one.
+// A non greedy match stopped at the inner one and returned half an element,
+// which insertParagraphAfter then copied into a new paragraph. Unbalanced
+// markup in a body is a document Word refuses to open, so this counts the
+// nesting rather than guessing.
 function paragraphProps(blockXml) {
-  const m = /<w:pPr>[\s\S]*?<\/w:pPr>/.exec(blockXml);
-  return m ? m[0] : '';
+  const open = blockXml.indexOf('<w:pPr>');
+  if (open < 0) return '';
+  const re = /<w:pPr>|<\/w:pPr>/g;
+  re.lastIndex = open;
+  let depth = 0;
+  let m;
+  while ((m = re.exec(blockXml)) !== null) {
+    depth += m[0] === '<w:pPr>' ? 1 : -1;
+    if (depth === 0) return blockXml.slice(open, m.index + m[0].length);
+  }
+  return '';
 }
 
 // Word writes a run's text across several elements: literal text, tab stops,

@@ -28,12 +28,17 @@ export function pushToSyncFolder(workspace, docId) {
   const name = bundleName(docId, cfg.author, stamp);
   const out = path.join(cfg.syncFolder, name);
   if (fs.existsSync(out)) return null;
+  // Written first, then the older ones are cleared. Clearing first meant that
+  // an export which failed partway left this person with nothing published at
+  // all, so a colleague pulling in that moment saw the document vanish rather
+  // than simply not move.
+  exportBundle(workspace, docId, out, { author: cfg.author });
+  const mine = `${docId}.${(cfg.author || 'me').toLowerCase().replace(/[^\w-]+/g, '-')}.`;
   for (const f of fs.readdirSync(cfg.syncFolder)) {
-    if (f.startsWith(`${docId}.${(cfg.author || 'me').toLowerCase().replace(/[^\w-]+/g, '-')}.`) && f.endsWith('.docu')) {
-      fs.rmSync(path.join(cfg.syncFolder, f));
+    if (f !== name && f.startsWith(mine) && f.endsWith('.docu')) {
+      try { fs.rmSync(path.join(cfg.syncFolder, f)); } catch {}
     }
   }
-  exportBundle(workspace, docId, out, { author: cfg.author });
   return out;
 }
 
@@ -50,7 +55,18 @@ export function pullFromSyncFolder(workspace) {
     const parts = f.split('.');
     if (parts.length >= 3 && parts[1] === mine) continue;
     const full = path.join(cfg.syncFolder, f);
-    const key = f + ':' + sha256(fs.readFileSync(full)).slice(0, 12);
+    // Name, size and modification time first. Hashing every bundle on every
+    // pass meant reading the whole folder each time, which was affordable twice
+    // a minute and is not once a second. A bundle whose stamp has not moved
+    // cannot have new work in it, and one that is re-read because a sync client
+    // touched its timestamp imports to nothing.
+    let key;
+    try {
+      const st = fs.statSync(full);
+      key = `${f}:${st.size}:${Math.round(st.mtimeMs)}`;
+    } catch {
+      continue;
+    }
     if (seen.has(key)) continue;
     try {
       results.push(importBundle(workspace, full));
@@ -80,7 +96,11 @@ export function watchWorkingFile(workspace, docId, { author, onVersion, delay = 
       try {
         const c = workspace.commitWorkingFile(docId, { author });
         if (c) {
-          pushToSyncFolder(workspace, docId);
+          // Pushed in its own attempt. Sharing the try below meant an
+          // unreachable collaboration folder threw past onVersion, so a version
+          // that had been recorded successfully was never announced and the
+          // person was told nothing had happened.
+          try { pushToSyncFolder(workspace, docId); } catch {}
           if (onVersion) onVersion(c);
         }
       } catch {
@@ -110,7 +130,10 @@ export function watchWorkingFile(workspace, docId, { author, onVersion, delay = 
 // effect is the "someone is editing" awareness of hosted tools, carried by
 // a folder.
 
-const PRESENCE_FRESH_MS = 95000;
+// Three missed heartbeats at the ten second tempo. Ninety five seconds was
+// tuned to a half minute heartbeat and made a closed laptop look busy for a
+// minute and a half.
+const PRESENCE_FRESH_MS = 35000;
 
 function presenceName(cfg, docId) {
   const a = (cfg.author || 'me').toLowerCase().replace(/[^\w-]+/g, '-');

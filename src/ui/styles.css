@@ -118,6 +118,20 @@ button { font: inherit; color: inherit; }
   -webkit-app-region: drag; z-index: 40;
 }
 
+/* The status line under a document's title. It reads as a sentence, so the
+   parts sit on one baseline with the absolute time stepped back from the
+   relative one. */
+.dochead .sub .ago { color: var(--faint); }
+.dochead .sub { flex-wrap: wrap; row-gap: 6px; }
+
+/* Whose window this is. Every version carries this name, and with two copies
+   of the application open at once it is the quickest way to tell them apart. */
+.whoami {
+  position: absolute; right: 16px; top: 11px;
+  font-size: 12.5px; color: var(--faint);
+  -webkit-app-region: no-drag; pointer-events: none;
+}
+
 .sidebar {
   width: 264px; flex-shrink: 0;
   display: flex; flex-direction: column;
@@ -240,7 +254,20 @@ button { font: inherit; color: inherit; }
   display: flex; align-items: center; justify-content: center; font-weight: 700;
 }
 
-.dochead { padding: 14px 24px 0; }
+/* Band one of two: what this document is, and what you can do to it. The
+   actions used to sit a band lower, which read as a second row of tabs and
+   pushed the document itself further down the window than the chrome above
+   it deserved. */
+.dochead {
+  display: flex; align-items: flex-start; gap: 16px;
+  flex-wrap: wrap; padding: 14px 24px 0;
+}
+.dochead .ident { flex: 1 1 260px; min-width: 0; }
+.dochead .actions {
+  display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+  /* Sits on the title rather than on the status line under it. */
+  padding-top: 2px;
+}
 .dochead h1 {
   font-family: var(--font-display); font-size: 24px; font-weight: 600;
   letter-spacing: 0.004em; margin-bottom: 3px; line-height: 1.2;
@@ -257,11 +284,21 @@ button { font: inherit; color: inherit; }
 .branch-pill:hover { border-color: var(--accent); }
 .branch-pill .lane { width: 8px; height: 8px; border-radius: 50%; }
 
-.actionbar {
-  display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
-  padding: 14px 24px 10px;
+/* Band two of two: which part of the document you are reading on the left,
+   and, on the Versions tab, how you want it shown and whose copy on the
+   right. The toggle and the chips were two further bands inside the pane,
+   stacked above the map, so four rows of chrome stood between the title and
+   the first version. */
+.docbar {
+  display: flex; gap: 8px; row-gap: 6px; flex-wrap: wrap; align-items: center;
+  padding: 10px 24px 8px;
 }
-.actionbar .spacer { flex: 1; }
+.docbar .spacer { flex: 1; }
+.docbar .tabs { padding: 0; margin: 0; background: none; border: none; }
+/* Inside the bar these carry no margins of their own: the bar sets the
+   spacing, and a margin here would reopen the gap the move closed. */
+.docbar .viewtoggle, .docbar .chips { margin: 0; }
+.docbar .chips { max-width: none; justify-content: flex-end; }
 
 .tabs {
   display: inline-flex; gap: 2px;
@@ -456,6 +493,21 @@ html[data-theme="dark"] del { background: color-mix(in srgb, var(--del) 22%, tra
 }
 .modal .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px; }
 .modal .choice { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* A set of related actions, its heading, and one line saying what the set is
+   for. The heading is what makes the dialog skimmable: a reader looking for
+   Rename finds it under a heading rather than by reading seven buttons. */
+.modal .group { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.modal .group.last { border-bottom: none; padding-bottom: 4px; }
+/* 11.5px is the size every other small uppercase label in the application
+   uses, in the sidebar and above each day of versions. Picking 11 because it
+   looked right here would have put a second, almost identical size on the
+   scale, which is how a scale stops being one. */
+.modal .group h3 {
+  font-size: 11.5px; font-weight: 600; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--faint); margin-bottom: 8px;
+}
+.modal .group .hint { margin-top: 8px; font-size: 12.5px; color: var(--faint); }
 .modal .choice .btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 
 .help h3 { font-family: var(--font-display); margin: 16px 0 4px; font-size: 14px; }
@@ -530,9 +582,9 @@ html[data-cv="monochromacy"] del { opacity: 0.75; }
 }
 .tour-dots .dot.on { background: var(--accent); scale: 1.25; }
 
-.hero { position: relative; height: 130px; width: 220px; margin-bottom: 6px; }
-@keyframes pulse { 0%, 100% { scale: 1; } 50% { scale: 1.05; } }
-@keyframes draw { to { stroke-dashoffset: 0; } }
+/* The .hero box and its two keyframes went with the markup they served. The
+   box reserved height for artwork that never drew, and neither animation was
+   referenced by any rule. */
 
 /* ---- Empty screen refinements -------------------------------------------------- */
 .empty-actions { display: flex; gap: 12px; margin-top: 20px; }
@@ -626,7 +678,7 @@ html[data-cv="monochromacy"] {
 @keyframes actions-in { from { opacity: 0; } }
 
 /* ---- Copy chips row ------------------------------------------------------------ */
-.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; max-width: 760px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; max-width: 760px; }
 .chip-btn {
   display: inline-flex;
   align-items: center;
@@ -701,9 +753,50 @@ html[data-cv="monochromacy"] {
 .badge { padding: 4px 9px; }
 .layer .vlabel, .layer .vname, .layer .who, .layer .when { line-height: 1.3; }
 
+/* A paragraph whose words nobody touched, but which somebody commented on.
+   Quieter than an edit, because the writing itself did not move. */
+.diffrow.commented { border-left: 3px solid var(--line-strong); }
+.diffrow.commented .tag { color: var(--faint); }
+
+/* What the comment actually says, set apart from the paragraph it sits on so
+   the two are not read as one piece of writing. */
+.saidrow {
+  display: flex; align-items: flex-start; gap: 8px;
+  margin-top: 8px; padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+}
+.saidrow b { flex: none; }
+
+/* One person's changes in one version, headed by who made them. The heading
+   carries the author colour that the version map and the sidebar already use
+   for that person, so the same name reads the same way everywhere. */
+.diffstep { margin-bottom: 20px; }
+.diffstep-head {
+  display: flex; align-items: center; gap: 8px;
+  margin: 0 0 8px; padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12.5px;
+}
+.diffstep-head .ago { color: var(--faint); }
+
+/* The one chip in the header that is asking to be clicked, so it carries a
+   little more weight than the quiet status text beside it without shouting
+   at somebody who is reading rather than collaborating. */
+.whatsnew {
+  border: 1px solid var(--accent); cursor: pointer;
+  background: var(--accent-soft); color: var(--ink);
+}
+.whatsnew:hover { border-color: var(--accent); filter: brightness(1.04); }
+.whatsnew .whatsnew-go {
+  margin-left: 8px; padding-left: 8px;
+  border-left: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--accent); font-weight: 600;
+}
+
 /* ---- Map or list toggle --------------------------------------------------------- */
 .viewtoggle {
-  display: inline-flex; gap: 2px; margin-bottom: 10px;
+  display: inline-flex; gap: 2px;
   padding: 3px; border-radius: 9px;
   background: color-mix(in srgb, var(--ink) 5%, transparent);
 }

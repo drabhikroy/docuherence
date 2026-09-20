@@ -100,21 +100,23 @@ test('a second save on the parallel branch stays on that branch', () => {
   assert.equal(second.label, 'v0.0.2', 'labels continue on the parallel branch');
 });
 
-test('tracked conflict output parses and both paragraph marks carry revision flags', () => {
+test('a disagreement inside a paragraph marks only the words that differ', () => {
   const root = tmp('tracked');
   const ws = new Workspace(root);
   const src = path.join(root, 'terms.docx');
-  fs.writeFileSync(src, makeDocx(['Preamble', 'The fee is 5 percent', 'Signature']));
+  const clause = (pct) => `The fee is ${pct} percent of the total contract value, `
+    + 'payable on completion, and no other charge applies to the work described above.';
+  fs.writeFileSync(src, makeDocx(['Preamble', clause('5'), 'Signature']));
   const docId = ws.addDocument(src, { author: 'Abhik' });
 
   ws.branch(docId, 'counsel');
   fs.writeFileSync(ws.workingPath(docId, 'counsel'),
-    makeDocx(['Preamble', 'The fee is 7 percent', 'Signature']));
+    makeDocx(['Preamble', clause('7'), 'Signature']));
   ws.commitWorkingFile(docId, { author: 'Counsel' });
 
   ws.checkout(docId, 'main');
   fs.writeFileSync(ws.workingPath(docId, 'main'),
-    makeDocx(['Preamble', 'The fee is 4 percent', 'Signature']));
+    makeDocx(['Preamble', clause('4'), 'Signature']));
   ws.commitWorkingFile(docId, { author: 'Abhik' });
 
   const { commit, conflicts } = ws.merge(docId, 'counsel', 'main', { author: 'Abhik' });
@@ -122,16 +124,96 @@ test('tracked conflict output parses and both paragraph marks carry revision fla
   const buf = ws.store(docId).getObject(commit.blob);
   assertWellFormed(buf);
   const xml = new AdmZip(buf).readAsText('word/document.xml');
+
+  // The clause appears once, not once struck out and once again underneath.
+  assert.equal(readDocx(buf).blocks.length, 3, 'the paragraph was rebuilt, not duplicated');
+  const struck = [...xml.matchAll(/<w:delText[^>]*>([^<]*)<\/w:delText>/g)].map(m => m[1]).join('');
+  const added = [...xml.matchAll(/<w:ins\b[\s\S]*?<w:t[^>]*>([^<]*)<\/w:t>/g)].map(m => m[1]).join('');
+  assert.equal(struck, '4', 'only this side figure is struck out');
+  assert.equal(added, '7', 'only the incoming figure is added');
+  assert.ok(!/payable on completion[\s\S]*payable on completion/.test(xml),
+    'the words both sides agree on are written once');
+  assert.match(xml, /w:date="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"/, 'revision dates are ISO formatted');
+  assert.match(xml, /w:author="Abhik"/);
+  assert.match(xml, /w:author="Counsel"/);
+});
+
+test('a disagreement the paragraphs cannot be paired for keeps both readings whole', () => {
+  const root = tmp('tracked-whole');
+  const ws = new Workspace(root);
+  const src = path.join(root, 'notes.docx');
+  fs.writeFileSync(src, makeDocx(['Preamble', 'The fee is 5 percent', 'Signature']));
+  const docId = ws.addDocument(src, { author: 'Abhik' });
+
+  // Counsel rewrites the clause. This side splits it into two paragraphs, so
+  // there is no one paragraph on this side that answers the one on theirs.
+  ws.branch(docId, 'counsel');
+  fs.writeFileSync(ws.workingPath(docId, 'counsel'),
+    makeDocx(['Preamble', 'The fee is 7 percent', 'Signature']));
+  ws.commitWorkingFile(docId, { author: 'Counsel' });
+
+  ws.checkout(docId, 'main');
+  fs.writeFileSync(ws.workingPath(docId, 'main'),
+    makeDocx(['Preamble', 'The fee is 4 percent', 'Payable on completion', 'Signature']));
+  ws.commitWorkingFile(docId, { author: 'Abhik' });
+
+  const { commit, conflicts } = ws.merge(docId, 'counsel', 'main', { author: 'Abhik' });
+  assert.equal(conflicts.length, 1);
+  const buf = ws.store(docId).getObject(commit.blob);
+  assertWellFormed(buf);
+  const xml = new AdmZip(buf).readAsText('word/document.xml');
+
+  // Both readings survive in full, and each paragraph mark carries its own
+  // flag so accepting or rejecting removes the paragraph break as well.
   assert.ok(/<w:pPr><w:rPr><w:del /.test(xml), 'ours paragraph mark is flagged deleted');
   assert.ok(/<w:pPr><w:rPr><w:ins /.test(xml), 'theirs paragraph mark is flagged inserted');
   assert.ok(xml.includes('<w:delText'), 'deleted text moved into w:delText');
-  assert.match(xml, /w:date="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"/, 'revision dates are ISO formatted');
 });
 
-test('wrapTracked declines blocks that already carry tracked changes', () => {
-  const already = '<w:p><w:ins w:id="1" w:author="x" w:date="2026-01-01T00:00:00Z">' +
-    '<w:r><w:t>existing</w:t></w:r></w:ins></w:p>';
-  assert.equal(wrapTracked(already, 'del', 'y'), null);
+// A block that already carries somebody unaccepted work is the ordinary case,
+// not the awkward one: it is what every copy looks like after a combine that
+// nobody has settled yet. Refusing it was what pushed merges onto the shaded
+// marker path and let one set of markers end up inside another.
+test('one author deleting another author unaccepted insertion keeps both names', () => {
+  const jerrysInsertion =
+    '<w:p><w:ins w:id="1" w:author="Jerry Garcia" w:date="2026-01-01T00:00:00Z">' +
+    '<w:r><w:t>the date is August 14</w:t></w:r></w:ins></w:p>';
+
+  const out = wrapTracked(jerrysInsertion, 'del', 'Abhik Roy', 1000);
+
+  assert.ok(out, 'a block carrying tracked changes is handled rather than refused');
+  // The deletion sits inside the insertion, which is what Word writes for
+  // text one person added and another then removed.
+  assert.match(out, /<w:ins [^>]*w:author="Jerry Garcia"[^>]*><w:del [^>]*w:author="Abhik Roy"/);
+  // Deleted text has to live in w:delText or the reader treats the struck
+  // through words as still present in the document.
+  assert.match(out, /<w:delText>the date is August 14<\/w:delText>/);
+  assert.ok(!/<w:t>/.test(out), 'no run is left claiming to be ordinary text');
+});
+
+test('a paragraph mark that already carries a revision does not collect a second', () => {
+  const marked =
+    '<w:p><w:pPr><w:rPr><w:ins w:id="2" w:author="Jerry Garcia" w:date="2026-01-01T00:00:00Z"/></w:rPr></w:pPr>' +
+    '<w:r><w:t>a line</w:t></w:r></w:p>';
+
+  const out = wrapTracked(marked, 'del', 'Abhik Roy', 1000);
+  const pPr = out.slice(0, out.indexOf('</w:pPr>'));
+
+  assert.equal((pPr.match(/<w:(?:ins|del)\b/g) || []).length, 1,
+    'two flags on one paragraph mark is not a stronger claim, it is markup no reader accepts');
+  assert.match(pPr, /w:author="Jerry Garcia"/);
+});
+
+test('text already recorded as deleted is left as it stands', () => {
+  const alreadyGone =
+    '<w:p><w:del w:id="3" w:author="Jerry Garcia" w:date="2026-01-01T00:00:00Z">' +
+    '<w:r><w:delText>an old line</w:delText></w:r></w:del></w:p>';
+
+  const out = wrapTracked(alreadyGone, 'del', 'Abhik Roy', 1000);
+
+  assert.equal((out.match(/<w:del [^>]*w:author="Abhik Roy"[^>]*>(?!<\/)/g) || []).length, 0,
+    'nothing is deleted twice');
+  assert.match(out, /<w:delText>an old line<\/w:delText>/);
 });
 
 test('external review round trip: send a copy, import the returned file, see the diff', () => {
