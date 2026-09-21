@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import AdmZip from 'adm-zip';
 import { readDocx, makeDocx, splitBody, blockText, buildDocx } from '../src/engine/docx.js';
 import { myersDiff, wordDiff, compareBlocks } from '../src/engine/diff.js';
 import { merge3 } from '../src/engine/merge.js';
@@ -42,6 +43,42 @@ test('buildDocx swaps the body and stays readable', () => {
   const out = buildDocx(doc, [doc.blocks[1].xml, doc.blocks[0].xml]);
   const again = readDocx(out);
   assert.deepEqual(again.blocks.map(b => b.text), ['Two', 'One']);
+});
+
+test('markup between paragraphs survives being put back together', () => {
+  // A bookmark spanning several paragraphs leaves its markers between them.
+  // They are not blocks and carry no text, but a rebuild must keep them or
+  // the bookmark, and every cross reference to it, is lost.
+  const zip = new AdmZip(makeDocx(['One', 'Two']));
+  const xml = zip.readAsText('word/document.xml').replace(
+    '<w:p><w:r><w:t xml:space="preserve">Two</w:t></w:r></w:p>',
+    '<w:bookmarkStart w:id="0" w:name="chapter"/>'
+    + '<w:p><w:r><w:t xml:space="preserve">Two</w:t></w:r></w:p>'
+    + '<w:bookmarkEnd w:id="0"/>');
+  zip.updateFile('word/document.xml', Buffer.from(xml, 'utf8'));
+
+  const doc = readDocx(zip.toBuffer());
+  const rebuilt = buildDocx(doc, doc.blocks.map(b => b.xml));
+  const out = new AdmZip(rebuilt).readAsText('word/document.xml');
+
+  assert.ok(out.includes('w:name="chapter"'), 'the bookmark start is still there');
+  assert.ok(out.includes('<w:bookmarkEnd'), 'so is its end');
+  assert.deepEqual(readDocx(rebuilt).blocks.map(b => b.text), ['One', 'Two'],
+    'and the paragraphs are untouched');
+});
+
+test('markup before the first paragraph survives as well', () => {
+  const zip = new AdmZip(makeDocx(['One']));
+  const xml = zip.readAsText('word/document.xml')
+    .replace('<w:body>', '<w:body><w:bookmarkStart w:id="1" w:name="top"/>');
+  zip.updateFile('word/document.xml', Buffer.from(xml, 'utf8'));
+
+  const doc = readDocx(zip.toBuffer());
+  const out = new AdmZip(buildDocx(doc, doc.blocks.map(b => b.xml)))
+    .readAsText('word/document.xml');
+
+  // It has no block to follow, so it rejoins the body opening tag.
+  assert.ok(out.includes('w:name="top"'));
 });
 
 test('myersDiff produces a minimal script on a known case', () => {
@@ -324,6 +361,67 @@ test('a real disagreement still arrives as a copy of its own', () => {
 
   assert.ok(wsA.store(docId).refs().branches['priya/main'],
     'her reading is kept beside his rather than overwriting it');
+});
+
+test('a bundle cannot choose where on this machine its files land', () => {
+  // A bundle is a file somebody else wrote, and the automatic pull imports
+  // every one it finds in the shared folder without anyone asking. The id it
+  // claims for its document becomes a folder name here, so an id that climbs
+  // out of the workspace would put files wherever it pointed.
+  const rootA = tmp('hostA'), rootB = tmp('hostB');
+  const wsA = new Workspace(rootA), wsB = new Workspace(rootB);
+  const src = path.join(rootA, 'x.docx');
+  fs.writeFileSync(src, makeDocx(['One']));
+  const docId = wsA.addDocument(src, { author: 'Abhik' });
+  const bundlePath = path.join(rootA, 'x.docu');
+  exportBundle(wsA, docId, bundlePath, { author: 'Abhik' });
+
+  const escapeTo = path.join(os.tmpdir(), `plm-escaped-${Date.now()}`);
+  const zip = new AdmZip(bundlePath);
+  const manifest = JSON.parse(zip.readAsText('manifest.json'));
+  manifest.docId = path.relative(path.join(rootB, 'repos'), escapeTo);
+  zip.updateFile('manifest.json', Buffer.from(JSON.stringify(manifest)));
+  const hostile = path.join(rootA, 'hostile.docu');
+  zip.writeZip(hostile);
+
+  assert.throws(() => importBundle(wsB, hostile), /not allowed/);
+  assert.ok(!fs.existsSync(escapeTo), 'nothing was written outside the workspace');
+});
+
+test('a save from an editor is recorded with the message the caller gives', async () => {
+  // The main process names the editor in use ("Saved in LibreOffice") and
+  // passes it down to be recorded. Nothing else checks that it arrives.
+  // Called directly rather than through the file watcher, because watch
+  // events are timed differently on each operating system.
+  const { recordSave } = await import('../src/engine/sync.js');
+  const root = tmp('label');
+  const ws = new Workspace(root);
+  const src = path.join(root, 'x.docx');
+  fs.writeFileSync(src, makeDocx(['One']));
+  const docId = ws.addDocument(src, { author: 'Abhik' });
+  ws.checkout(docId, 'main');
+  fs.writeFileSync(ws.workingPath(docId, 'main'), makeDocx(['One', 'Two']));
+
+  let announced = null;
+  const c = recordSave(ws, docId, {
+    author: 'Abhik', message: 'Saved in LibreOffice', onVersion: (v) => { announced = v; },
+  });
+  assert.ok(c, 'the save was recorded');
+  assert.equal(c.message, 'Saved in LibreOffice');
+  assert.equal(announced && announced.id, c.id, 'and announced');
+});
+
+test('a save with no message given names no particular editor', () => {
+  // Stored messages are read by every collaborator, so the default must not
+  // name one editor or address the reader as "you".
+  const root = tmp('default-label');
+  const ws = new Workspace(root);
+  const src = path.join(root, 'x.docx');
+  fs.writeFileSync(src, makeDocx(['One']));
+  const docId = ws.addDocument(src, { author: 'Abhik' });
+  fs.writeFileSync(ws.workingPath(docId, 'main'), makeDocx(['One', 'Two']));
+  const c = ws.commitWorkingFile(docId, { author: 'Abhik' });
+  assert.equal(c.message, 'Saved in an editor');
 });
 
 test('import of a corrupt working save is refused', () => {

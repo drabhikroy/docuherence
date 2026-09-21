@@ -14,6 +14,25 @@ import { Store } from './store.js';
 
 const FORMAT = 'docuherence-bundle-1';
 
+// Bundles come from other machines, and the automatic pull imports any it
+// finds in the shared folder. A bundle's document id becomes a folder name and
+// its fingerprints become file names, so both are validated before use. A
+// separator or parent reference in either would let the bundle write outside
+// the workspace.
+const DOC_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const FINGERPRINT = /^[a-f0-9]{64}$/;
+
+function refuseUnsafe(manifest, commits) {
+  if (!DOC_ID.test(String(manifest.docId || ''))) {
+    throw new Error('This bundle names its document in a way that is not allowed');
+  }
+  for (const c of Object.values(commits || {})) {
+    if (!FINGERPRINT.test(String(c && c.blob || ''))) {
+      throw new Error('This bundle refers to its versions in a way that is not allowed');
+    }
+  }
+}
+
 // Packs every commit and snapshot of one document into a portable file.
 export function exportBundle(workspace, docId, outPath, { author } = {}) {
   const store = workspace.store(docId);
@@ -47,6 +66,7 @@ export function inspectBundle(bundlePath) {
   const manifest = JSON.parse(zip.readAsText('manifest.json'));
   if (manifest.format !== FORMAT) throw new Error('This file is not a Docuherence bundle');
   const commits = JSON.parse(zip.readAsText('commits.json'));
+  refuseUnsafe(manifest, commits);
   return { manifest, commitCount: Object.keys(commits).length };
 }
 
@@ -58,6 +78,7 @@ export function importBundle(workspace, bundlePath) {
   const manifest = JSON.parse(zip.readAsText('manifest.json'));
   if (manifest.format !== FORMAT) throw new Error('This file is not a Docuherence bundle');
   const commits = JSON.parse(zip.readAsText('commits.json'));
+  refuseUnsafe(manifest, commits);
 
   const repoDir = path.join(workspace.root, 'repos', manifest.docId);
   let store;
@@ -72,6 +93,9 @@ export function importBundle(workspace, bundlePath) {
   for (const entry of zip.getEntries()) {
     if (!entry.entryName.startsWith('objects/')) continue;
     const hash = path.basename(entry.entryName, '.gz');
+    // An object that is not a plain fingerprint is not one this program wrote,
+    // and is left where it is rather than written somewhere it chose.
+    if (!FINGERPRINT.test(hash)) continue;
     const p = store.objectPath(hash);
     if (!fs.existsSync(p)) {
       fs.mkdirSync(path.dirname(p), { recursive: true });
@@ -117,12 +141,9 @@ export function importBundle(workspace, bundlePath) {
       const owner = name.slice(0, name.indexOf('/'));
       target = owner === selfPrefix ? name.slice(owner.length + 1) : name;
     } else if (descendsFrom(head, localRefs.branches[name])) {
-      // Their work grew straight out of what this copy already holds, so this
-      // is the same line of work moving forward, not a second copy of it. It
-      // used to fork anyway: two people who never disagreed about anything
-      // still ended up with a copy each, and had to combine to read what the
-      // other one wrote. Nothing here is a disagreement, so nothing here
-      // needs settling, and the branch simply moves up.
+      // The incoming head descends from our branch of the same name, so this
+      // is the same line of work moving forward. Fast forward rather than
+      // creating a separate copy that would then need combining.
       target = name;
     } else {
       target = `${senderPrefix}/${name}`;

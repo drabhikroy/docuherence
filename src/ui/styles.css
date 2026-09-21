@@ -254,10 +254,8 @@ button { font: inherit; color: inherit; }
   display: flex; align-items: center; justify-content: center; font-weight: 700;
 }
 
-/* Band one of two: what this document is, and what you can do to it. The
-   actions used to sit a band lower, which read as a second row of tabs and
-   pushed the document itself further down the window than the chrome above
-   it deserved. */
+/* First of the two header rows: the title and status on the left, the
+   document actions on the right. */
 .dochead {
   display: flex; align-items: flex-start; gap: 16px;
   flex-wrap: wrap; padding: 14px 24px 0;
@@ -295,8 +293,7 @@ button { font: inherit; color: inherit; }
 }
 .docbar .spacer { flex: 1; }
 .docbar .tabs { padding: 0; margin: 0; background: none; border: none; }
-/* Inside the bar these carry no margins of their own: the bar sets the
-   spacing, and a margin here would reopen the gap the move closed. */
+/* Inside the bar these carry no margins; the bar sets the spacing. */
 .docbar .viewtoggle, .docbar .chips { margin: 0; }
 .docbar .chips { max-width: none; justify-content: flex-end; }
 
@@ -499,10 +496,8 @@ html[data-theme="dark"] del { background: color-mix(in srgb, var(--del) 22%, tra
    Rename finds it under a heading rather than by reading seven buttons. */
 .modal .group { padding: 14px 0; border-bottom: 1px solid var(--line); }
 .modal .group.last { border-bottom: none; padding-bottom: 4px; }
-/* 11.5px is the size every other small uppercase label in the application
-   uses, in the sidebar and above each day of versions. Picking 11 because it
-   looked right here would have put a second, almost identical size on the
-   scale, which is how a scale stops being one. */
+/* 11.5px matches the other small uppercase labels, in the sidebar and above
+   each day of versions, and keeps the type scale to one size for them. */
 .modal .group h3 {
   font-size: 11.5px; font-weight: 600; letter-spacing: 0.08em;
   text-transform: uppercase; color: var(--faint); margin-bottom: 8px;
@@ -582,9 +577,6 @@ html[data-cv="monochromacy"] del { opacity: 0.75; }
 }
 .tour-dots .dot.on { background: var(--accent); scale: 1.25; }
 
-/* The .hero box and its two keyframes went with the markup they served. The
-   box reserved height for artwork that never drew, and neither animation was
-   referenced by any rule. */
 
 /* ---- Empty screen refinements -------------------------------------------------- */
 .empty-actions { display: flex; gap: 12px; margin-top: 20px; }
@@ -753,8 +745,8 @@ html[data-cv="monochromacy"] {
 .badge { padding: 4px 9px; }
 .layer .vlabel, .layer .vname, .layer .who, .layer .when { line-height: 1.3; }
 
-/* A paragraph whose words nobody touched, but which somebody commented on.
-   Quieter than an edit, because the writing itself did not move. */
+/* A paragraph whose text is unchanged but which gained or lost a comment.
+   Styled more quietly than an edit, since the text did not change. */
 .diffrow.commented { border-left: 3px solid var(--line-strong); }
 .diffrow.commented .tag { color: var(--faint); }
 

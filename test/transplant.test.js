@@ -39,12 +39,10 @@ function imageParagraph(rId) {
     '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
 }
 
-// Puts a block at the end of the body, ahead of the section properties.
-// These fixtures used to anchor on the literal string <w:sectPr/>, which
-// stopped appearing the moment a created document gained a real page size.
-// Nothing failed at the point of insertion; the replace simply matched
-// nothing and four tests went on to assert against documents with no picture
-// in them. An anchor that can silently match nothing is the fragile part.
+// Puts a block at the end of the body, before the section properties. It
+// finds the insertion point structurally rather than by matching a literal
+// such as <w:sectPr/>, because a string replace that matches nothing fails
+// silently and leaves the test asserting against the wrong document.
 function appendBlock(docXml, blockXml) {
   const sect = docXml.lastIndexOf('<w:sectPr');
   const at = sect === -1 ? docXml.lastIndexOf('</w:body>') : sect;

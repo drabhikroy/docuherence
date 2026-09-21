@@ -28,10 +28,8 @@ export function pushToSyncFolder(workspace, docId) {
   const name = bundleName(docId, cfg.author, stamp);
   const out = path.join(cfg.syncFolder, name);
   if (fs.existsSync(out)) return null;
-  // Written first, then the older ones are cleared. Clearing first meant that
-  // an export which failed partway left this person with nothing published at
-  // all, so a colleague pulling in that moment saw the document vanish rather
-  // than simply not move.
+  // Write the new bundle before clearing the older ones, so a failed export
+  // never leaves this person with nothing published.
   exportBundle(workspace, docId, out, { author: cfg.author });
   const mine = `${docId}.${(cfg.author || 'me').toLowerCase().replace(/[^\w-]+/g, '-')}.`;
   for (const f of fs.readdirSync(cfg.syncFolder)) {
@@ -55,11 +53,10 @@ export function pullFromSyncFolder(workspace) {
     const parts = f.split('.');
     if (parts.length >= 3 && parts[1] === mine) continue;
     const full = path.join(cfg.syncFolder, f);
-    // Name, size and modification time first. Hashing every bundle on every
-    // pass meant reading the whole folder each time, which was affordable twice
-    // a minute and is not once a second. A bundle whose stamp has not moved
-    // cannot have new work in it, and one that is re-read because a sync client
-    // touched its timestamp imports to nothing.
+    // Identify bundles by name, size and modification time rather than by
+    // hashing their contents, which would mean reading the whole folder on
+    // every pass. A bundle re-read because a sync client touched its
+    // timestamp imports nothing new, so false positives are harmless.
     let key;
     try {
       const st = fs.statSync(full);
@@ -85,7 +82,25 @@ export function pullFromSyncFolder(workspace) {
 // Word writes through temp files, so events arrive in bursts; the debounce
 // waits for the dust to settle and the hash check inside commitWorkingFile
 // discards non changes.
-export function watchWorkingFile(workspace, docId, { author, onVersion, delay = 900 } = {}) {
+// Records the working file as a version, publishes it, and announces it. The
+// watcher calls this once a burst of save events has settled. It is separate
+// from the watcher so the recording can be exercised without waiting on file
+// system events, whose timing differs between operating systems.
+export function recordSave(workspace, docId, { author, message, onVersion } = {}) {
+  const c = workspace.commitWorkingFile(docId, { author, message });
+  if (c) {
+    // Push in its own try, so an unreachable collaboration folder cannot
+    // prevent onVersion from announcing a version that was recorded.
+    try { pushToSyncFolder(workspace, docId); } catch {}
+    if (onVersion) onVersion(c);
+  }
+  return c;
+}
+
+// message is the text recorded on each version. It is passed in because
+// which editor is in use is a setting of this machine, not something the
+// engine knows; left out, commitWorkingFile uses its own default.
+export function watchWorkingFile(workspace, docId, { author, message, onVersion, delay = 900 } = {}) {
   const store = workspace.store(docId);
   const p = workspace.workingPath(docId, store.refs().head);
   let timer = null;
@@ -94,15 +109,7 @@ export function watchWorkingFile(workspace, docId, { author, onVersion, delay = 
     clearTimeout(timer);
     timer = setTimeout(() => {
       try {
-        const c = workspace.commitWorkingFile(docId, { author });
-        if (c) {
-          // Pushed in its own attempt. Sharing the try below meant an
-          // unreachable collaboration folder threw past onVersion, so a version
-          // that had been recorded successfully was never announced and the
-          // person was told nothing had happened.
-          try { pushToSyncFolder(workspace, docId); } catch {}
-          if (onVersion) onVersion(c);
-        }
+        recordSave(workspace, docId, { author, message, onVersion });
       } catch {
         // A save caught mid write fails validation; the next event retries.
       }

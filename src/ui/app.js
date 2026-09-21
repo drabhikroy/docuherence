@@ -95,25 +95,16 @@ function editorName() {
   return found ? found.name.replace('Microsoft ', '') : 'your editor';
 }
 
-// The engine speaks in branches and semantic labels; people see plainer
-// words. Versions count up as Version 1, 2, 3; published versions become
-// Milestones; branches present as copies with their owner's name. All of
-// the machinery stays under the hood, exactly where it belongs.
-// Stored version numbers count per copy, so each person's saves start again at
-// one and a shared document ends up with two Version 3s, which is unreadable
-// and makes Compare ambiguous. The number a reader sees is worked out here.
-//
-// It counts back along a version's own line of descent rather than across
-// everything this machine happens to hold. That distinction is the whole
-// point. Counting what is held gives a different answer in each person's
-// window, because a pull has reached one of them and not the other, so the
-// same version was Version 7 to one person and Version 8 to the other with
-// neither of them wrong. A line of descent travels inside the version
-// itself, so every machine counts it the same way, forever, with nothing to
-// keep in step and no server to hand numbers out.
-//
-// Two people can therefore both have a Version 4. They are different copies,
-// which is true, and which the copy name beside the number already says.
+// The engine uses branches and stored labels; the interface shows plainer
+// words. Versions read as Version 1, 2, 3, published versions as Milestones,
+// and branches as copies named for their owner.
+
+// The number shown for a version is its depth along its own line of
+// descent, following first parents. The ancestry travels with the version,
+// so every machine computes the same number regardless of which other work
+// it has received. Counting all versions a machine holds would instead give
+// different numbers in different windows. Two copies can each have a
+// Version 4; the copy name shown beside the number tells them apart.
 let displayNumbers = new Map();
 
 function numberVersions(det) {
@@ -264,16 +255,10 @@ async function refresh() {
   applyTheme();
   render();
 
-  // A collaborator's work arriving moved the file underneath the page, and
-  // the header knew it while the page went on showing the old words. The
-  // reader had to click away to another document and back before the text
-  // caught up, which nobody would think to do, so the page quietly disagreed
-  // with the line above it.
-  //
-  // Work the person has typed and not saved is never thrown away for this.
-  // The file on disk has not moved either in that case, since an arriving
-  // version refuses to replace a working copy holding unsaved work, so there
-  // is nothing to catch up to until they save.
+  // Reload the page when the version underneath it has moved, for instance
+  // because a collaborator's work arrived. Skip this while there is unsaved
+  // typing on the page: an arriving version never replaces a working copy
+  // holding unsaved work, so the file on disk has not moved either.
   if (state.selected && state.detail && state.tab === 'document' && !state.pending.size) {
     const head = state.detail.branches[state.detail.head];
     if (head && head !== state.docHead) await loadDocument();
@@ -286,21 +271,16 @@ async function refresh() {
 // arriving from their editor emptied the page, moved them off whatever tab they
 // were reading, and said nothing about it.
 // ---- What arrived while you were away ---------------------------------------
-// Work from a collaborator lands on its own, without anyone asking, which is
-// the point of the collaboration folder and also its risk: a paragraph can be
-// rewritten between one reading and the next with nothing on screen to say so.
-//
-// Marking every incoming change in the document itself, the way a merge marks
-// a disagreement, was the other option. It was rejected because most arriving
-// work is not contested and would leave the page full of revision marks to
-// accept before it read cleanly, turning a quiet sync into a queue of
-// approvals. This keeps the document clean and puts the attribution beside
-// it, which is the arrangement Google Docs settled on for the same reason.
+// Collaborators' work arrives automatically, so a paragraph can change between
+// one reading and the next. The header reports when that has happened and
+// offers a view of each arriving version under its author's name. Separately,
+// and depending on the Arriving work setting, the changes may also be marked
+// as tracked changes in the document itself; see checkoutShowingChanges.
 
-// The versions that landed since this person last looked at this document,
-// newest first, walking back along the line of descent. Returns nothing when
-// there is nothing new, or when the version they last saw is no longer in
-// reach, which can happen after a copy is discarded.
+// Returns the versions that arrived since this person last viewed the
+// document, found by walking back from the head. Returns null if there is
+// nothing new, if all of it is their own work, or if the version they last
+// saw is no longer an ancestor (for example after a copy was discarded).
 function arrivedSince(det) {
   const seenId = (state.settings.seen || {})[state.selected];
   const headId = det.branches[det.head];
@@ -432,30 +412,18 @@ function docItem(d) {
   </button>`;
 }
 
-// What you can do with the versions, how they are shown, and which copy's
-// versions those are. These used to sit inside the pane as bands of their
-// own, stacked above the map. They belong with the tabs: they say where you
-// are looking, not what you are looking at, and on the tab row they cost no
-// vertical space at all.
-//
-// Compare came down from the title row to join them. Comparing is something
-// you do to versions, and the act starts by picking two of them out of this
-// very list, so the button now sits where its work happens. That also leaves
-// the title row holding one action per kind: open it, send it, fold another
-// copy in, everything else.
-//
-// They appear only on the Versions tab, because that is the only place either
-// of them means anything. A control that does nothing where it sits teaches
-// people to stop reading the row it sits in.
+// Controls for the Versions tab: Compare, the copy filter, and the Map or
+// List toggle. They sit on the tab row rather than inside the pane, since
+// they choose what is being looked at rather than being part of it. Compare
+// is here because it starts by picking two versions from this list. They are
+// shown only on the Versions tab, the only place they have any effect.
 function historyControls(det) {
   const author = state.settings.author || '';
   const branches = Object.keys(det.branches).sort().filter(b => !b.includes('@'));
   const compare = `<button class="btn small" id="a-compare" aria-pressed="${state.compareMode}">`
     + `${icon('compare')}${state.compareMode ? 'Cancel compare' : 'Compare'}</button>`;
-  // While two versions are being picked, the only control that still means
-  // anything is the one that stops. Returning nothing here took the way out
-  // away at the moment it was needed, and the map and copy filters would have
-  // been choices with no bearing on the picking.
+  // While picking versions to compare, show only the button that cancels.
+  // The filters and view toggle have no bearing on the picking.
   if (state.compareMode) return compare;
   const toggle = compare
     + `<div class="viewtoggle" role="tablist" aria-label="How to show the versions">
@@ -507,11 +475,9 @@ function paintMain() {
   const extras = det.extras || { tasks: [], discussions: [] };
   const openTasks = extras.tasks.filter(t => !t.done).length;
 
-  // Two bands of chrome, not five. What this document is and what you can do
-  // to it share the first line; where you are reading and how you want to see
-  // it share the second. The map and the copy chips used to be two more bands
-  // of their own inside the pane, which pushed the versions themselves most of
-  // the way down the window before anything of the document appeared.
+  // Two rows of controls. The first holds the title and the actions on the
+  // document; the second holds the tabs and, on the Versions tab, the view
+  // controls.
   main.innerHTML = `
     <header class="dochead">
       <div class="ident">
@@ -548,11 +514,9 @@ function paintMain() {
 // Between them they never answered the question people actually asked, which
 // was which version am I looking at and is there anything newer.
 function docStatus(det) {
-  // The version on the page, which is the head of the copy being read. This
-  // used to name the newest version anywhere in the document instead, so a
-  // copy that had not caught up yet announced somebody else's latest work
-  // above a page that did not contain it. The line was describing a version
-  // the reader could not see, which is worse than saying nothing.
+  // Describe the version on the page, the head of the copy being read, not
+  // the newest version anywhere in the history. Newer work on another copy is
+  // reported separately below.
   const headId = det.branches[det.head];
   const showing = det.commits.find(c => c.id === headId);
   const newest = [...det.commits].sort((x, y) => (y.ts || 0) - (x.ts || 0))[0];
@@ -621,11 +585,6 @@ function emptyState() {
   // one, which reads as the application not having noticed their work.
   const started = (state.documents || []).length > 0;
   return `<div class="empty">
-    <div class="hero" aria-hidden="true">
-      <div class="sheet s1"></div><div class="sheet s2"></div><div class="sheet s3">
-        <i></i><i></i><i></i><i class="short"></i>
-      </div>
-    </div>
     <h1>${started ? 'Choose a document to open' : 'Every version of your document, kept'}</h1>
     <p>${started
       ? 'Your documents are listed on the left. Choose one to read it, see its versions, or open it for editing.'
@@ -990,12 +949,9 @@ async function loadDocument({ keepPending = false } = {}) {
   renderMain();
 }
 
-// Records every pending edit as one version, which is what a save in Word
-// would have produced. Editing several paragraphs and saving once therefore
-// reads as a single revision rather than a burst of them.
-// Writes what is on the page into the working file and stops there. No version,
-// no announcement, and the change still counts as unsaved, so whatever the
-// person does next in their editor gathers it up into one save of their own.
+// Writes what is on the page into the working file without recording a
+// version. The change still counts as unsaved, so the person's next save in
+// their editor records it as part of one version.
 async function handOverEdits() {
   if (!state.pending.size || state.saving) return true;
   const edits = [...state.pending.entries()].map(([index, text]) => ({ index, text }));
@@ -1026,6 +982,8 @@ async function handOverEdits() {
   }
 }
 
+// Records every pending edit as a single version, as one save in an editor
+// would, rather than one version per paragraph.
 async function saveEdits() {
   if (!state.pending.size || state.saving) return;
   const edits = [...state.pending.entries()].map(([index, text]) => ({ index, text }));
@@ -1099,9 +1057,8 @@ function diffRows(r) {
         : row.added
           ? `${row.added} comment${row.added === 1 ? '' : 's'} added`
           : `${row.removed} comment${row.removed === 1 ? '' : 's'} removed`;
-      // What the comment asks, not only that one exists. A reader who has to
-      // open the document to find out what was said has been told nothing
-      // they could act on.
+      // Show each added comment's author and text, not only that a comment
+      // was added.
       const said = (row.comments || []).map(c => `<div class="saidrow">
           <span class="avatar small" style="--lane:${authorColor(c.author)}">${esc(initials(c.author))}</span>
           <b>${esc(c.author || 'Someone')}</b>
@@ -1141,11 +1098,12 @@ function renderCompare(det) {
   const [oldId, newId] = state.compareResult.pair;
   const steps = state.compareResult.steps;
 
-  // One version at a time, each under the name of whoever wrote it. The
-  // heading is the answer to "who changed this", and it has to sit with the
-  // words rather than in a list somewhere above them.
+  // One section per version, each headed by its author, so every change is
+  // shown next to the name of the person who made it.
   if (steps) {
-    const sections = steps.map(({ commit, result }) => {
+    // Show the newest version first, since that is usually the one wanted.
+    // Each comparison is still computed against the version before it.
+    const sections = [...steps].reverse().map(({ commit, result }) => {
       const mine = commit.author === state.settings.author;
       const changed = result.rows.some(x => x.type !== 'same');
       return `<div class="diffstep">
@@ -1317,16 +1275,10 @@ function branchSwitchModal(det) {
     }));
 }
 
-// Low frequency housekeeping gathered behind one button, keeping the action
-// row short (Hick) while leaving everything reachable in two clicks.
-//
-// Grouped rather than listed. Seven buttons in one wrapped row asked the
-// reader to hold seven unrelated things in mind at once and read them in
-// whatever order the wrapping happened to produce, with the one irreversible
-// action sitting inline beside the reversible ones. Three small groups, each
-// with a heading and a line saying what the group is for, can be skimmed by
-// heading and searched in one place, and the destructive action stands at the
-// end of its own group where nobody reaches it by accident.
+// Less frequent actions, kept behind one button so the action row stays
+// short. They are grouped under headings so they can be scanned by purpose,
+// and the one irreversible action sits last in its own group, apart from the
+// reversible ones.
 function moreModal(det) {
   openModal(`
     <h2>${esc(det.meta.title)}</h2>
@@ -1505,10 +1457,9 @@ function settingsModal() {
     () => { applyTheme(); render(); });
   let theme = s.theme, cv = s.colorVision || 'default', editor = s.editor || '';
   let markArrivals = s.markArrivals !== false;
-  // Two named choices rather than a switch, and nothing happens until Save
-  // settings is pressed. A switch invites a passing click, and this one
-  // changes what a person's documents look like the next time a colleague
-  // saves, which is not a thing to alter by brushing past it.
+  // Two named buttons rather than a switch, taking effect only on Save
+  // settings, because this changes how arriving work appears in the person's
+  // documents and should not be changed by an accidental click.
   $('#s-marks').addEventListener('click', e => {
     const b = e.target.closest('[data-v]'); if (b === null) return;
     markArrivals = b.dataset.v === 'on';
@@ -1859,16 +1810,10 @@ document.addEventListener('scroll', hideTip, true);
 const LINE_OF_ITS_OWN = new Set(['DIV', 'P', 'LI', 'BLOCKQUOTE', 'PRE',
   'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'TR', 'SECTION', 'ARTICLE']);
 
-// The text a paragraph currently holds, with line breaks preserved. Reading
-// textContent alone would run the lines together and silently delete every
-// break on save, so break elements are turned back into newlines first.
-//
-// The same was true of whole elements and was harder to see. Paste four
-// paragraphs onto the page and the browser builds four DIVs inside the one
-// being edited; reading their text with nothing between them joined the last
-// word of each to the first word of the next, with no space and no mark of
-// where the join happened. The words were all still there, which is exactly
-// what made it hard to notice.
+// The text a paragraph holds, with line breaks kept. textContent alone would
+// run lines together, so BR elements become newlines. Block elements such as
+// the DIVs a browser creates when paragraphs are pasted also start a new
+// line; otherwise the last word of one line joins the first word of the next.
 function editedText(el) {
   let out = '';
   for (const node of el.childNodes) {
@@ -1922,19 +1867,15 @@ document.addEventListener('input', e => {
   updateCanvasBar();
 });
 
-// The lines of a pasted block, as paragraphs. Line endings differ by where
-// the text was copied from, and a document written on Windows or pasted out
-// of an old email arrives with carriage returns that would otherwise survive
-// into the saved file as stray characters nobody typed.
+// Splits pasted text into lines, normalising Windows and old Mac line endings
+// so carriage returns do not end up in the saved file.
 function pastedLines(raw) {
   return raw.replace(/\r\n?/g, '\n').split('\n');
 }
 
-// Pasted text arrives as whatever markup it was copied from, and dropping
-// that into the page would carry styling this application has no way to write
-// back into the document. So the plain text is taken and laid out the way it
-// was written: the first line joins the paragraph at the caret, and every
-// line after it becomes a paragraph of its own.
+// Paste as plain text. Pasted markup would carry styling that cannot be
+// written back into the document. The first line joins the paragraph at the
+// caret, and each following line becomes a paragraph of its own.
 document.addEventListener('paste', async (e) => {
   const para = e.target.closest && e.target.closest('[data-block]');
   if (!para || !state.doc) return;
@@ -1966,10 +1907,8 @@ document.addEventListener('keydown', async e => {
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
     const index = Number(para.dataset.block);
-    // Return in the middle of a sentence breaks the paragraph there. It used
-    // to open an empty paragraph underneath and leave the words after the
-    // caret where they were, so the writer carried on typing while the tail
-    // of their sentence sat above them.
+    // Return splits the paragraph at the caret: the text after the caret moves
+    // into a new paragraph below.
     const full = editedText(para);
     const at = caretOffset(para);
     const head = at === null ? full : full.slice(0, at);
@@ -2160,10 +2099,9 @@ $('#main').addEventListener('click', async e => {
   }
 
   if (t.closest('#a-open')) {
-    // Edits made on the page live only in this window until they reach the
-    // file, so opening the document in an editor handed over the older text and
-    // the work appeared to vanish. The text goes across first, unrecorded,
-    // which makes this one continuous action rather than two that can disagree.
+    // Unsaved edits on the page exist only in this window. Write them into the
+    // working file, without recording a version, before handing the file to
+    // the editor, so the editor opens what is on screen.
     const carried = state.pending.size;
     if (carried && !(await handOverEdits())) {
       // Opening anyway would give the editor the older text while the page
@@ -2307,13 +2245,11 @@ $('#main').addEventListener('click', async e => {
     if (fresh) {
       const headId = det.branches[det.head];
       state.tab = 'history';
-      // Who changed what, not only what changed. Comparing the whole stretch
-      // at once answers the second question and loses the first: several
-      // people's work arrives in one span and the comparison cannot say whose
-      // words are whose. Each version is compared against the one before it
-      // instead, so every change is shown under the name of the person who
-      // made it. Beyond a handful of steps that is more reading than anyone
-      // wants, and the whole stretch at once is the better answer.
+      // Compare each version against the one before it, so every change is
+      // shown under its author. A single comparison across the whole span
+      // would mix several people's changes together. Beyond eight versions
+      // fall back to that single comparison, since the per version list gets
+      // too long to be useful.
       const steps = [];
       let from = fresh.fromId;
       if (fresh.chain.length <= 8) {
@@ -2380,9 +2316,9 @@ $('#main').addEventListener('keydown', e => {
 docuherence.onChange(() => refresh());
 docuherence.onVersionRecorded(async p => {
   if (p.parallelBranch) {
-    // The branch moved while the file was open in Word, so the save landed
-    // on a parallel branch. Explaining that here, at the moment it happens,
-    // is what keeps the split timeline from ever feeling mysterious.
+    // The branch moved while the file was open, so the save was recorded on a
+    // parallel branch. Say so now, when it happens, so the split in the
+    // timeline has an explanation.
     toast(`New work arrived while you were editing, so your save was kept safely as its own copy. Combine it in whenever you are ready.`);
   } else {
     toast(`${prettyLabel({ label: p.label })} saved from ${editorName()}`, {

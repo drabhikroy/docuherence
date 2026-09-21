@@ -1,6 +1,5 @@
-// The interface has no test of its own, so the pure functions the screenshots
-// exposed are pulled out and exercised directly. Every case here is something
-// visible in a screenshot Abhik sent.
+// The interface has no test harness of its own, so its pure labelling
+// functions are extracted from the source and tested directly.
 import test from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -46,20 +45,18 @@ test('a long label is marked as shortened rather than cut mid word', () => {
 });
 
 // ---- Version numbering ------------------------------------------------------
-// The screenshots showed ten versions numbered 1, 1, 2, 2, 3, 3, 4, 4, 5, 6,
-// because the stored counter runs per copy. Then two windows showed different
-// numbers for the same version, because the replacement counted whatever that
-// machine happened to hold and a pull had reached one of them and not the
-// other. The number now counts back along a version's own line of descent,
-// which travels inside the version, so every machine reaches the same answer.
+// A version's number is its depth along its own line of descent. The stored
+// counter runs per copy, so it cannot be shown directly, and counting every
+// version a machine holds would give different numbers on different machines.
+// Depth along the ancestry travels with the version, so every machine agrees.
 
 const num = new Function(`${grab('numberVersions')}
   ${grab('prettyLabel')}
   return (det) => { numberVersions(det); return det.commits.map(c => prettyLabel(c)); };`)();
 
-// Each version descends from the one before it. Timestamps are still set,
-// deliberately out of step with the descent in one case below, because the
-// descent is what counts now and a test should fail if that quietly changes.
+// Builds a chain in which each version descends from the one before it. One
+// case below sets timestamps out of step with the descent, so a test fails if
+// numbering ever starts following time instead of ancestry.
 const chain = (...ts) => ({
   commits: ts.map((t, i) => ({
     id: 'c' + i, ts: t, label: 'v0.0.1', parents: i ? ['c' + (i - 1)] : [],

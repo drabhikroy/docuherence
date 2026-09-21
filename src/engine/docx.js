@@ -23,14 +23,26 @@ function tagNameAt(xml, i) {
 // tracks element depth so paragraphs nested inside tables stay inside their
 // table block instead of being split out.
 export function splitBody(bodyXml) {
+  return splitBodyPieces(bodyXml).filter(b => BLOCK_TAGS.has(tagNameAt(b, 1)));
+}
+
+// Every top level piece of the body in order, blocks and strays alike.
+function splitBodyPieces(bodyXml) {
   const blocks = [];
   let i = 0;
   const n = bodyXml.length;
   while (i < n) {
     const lt = bodyXml.indexOf('<', i);
     if (lt === -1) break;
+    // A comment or a processing instruction. A comment ends at its own
+    // closing sequence, not at the first angle bracket, which may well sit
+    // inside the text of the comment itself.
     if (bodyXml[lt + 1] === '!' || bodyXml[lt + 1] === '?') {
-      i = bodyXml.indexOf('>', lt) + 1;
+      const isComment = bodyXml.startsWith('<!--', lt);
+      const close = isComment ? bodyXml.indexOf('-->', lt) : bodyXml.indexOf('>', lt);
+      const end = close === -1 ? n : close + (isComment ? 3 : 1);
+      blocks.push(bodyXml.slice(lt, end));
+      i = end;
       continue;
     }
     const name = tagNameAt(bodyXml, lt + 1);
@@ -63,7 +75,32 @@ export function splitBody(bodyXml) {
     blocks.push(bodyXml.slice(lt, j));
     i = j;
   }
-  return blocks.filter(b => BLOCK_TAGS.has(tagNameAt(b, 1)));
+  return blocks;
+}
+
+// The body contains elements that are not blocks: markers for bookmarks that
+// span several paragraphs, permission ranges, proofing marks, and XML
+// comments. They carry no text, but dropping them breaks bookmarks and every
+// cross reference that points at one.
+//
+// Each is attached to the end of the block before it, so it survives a
+// rebuild and moves with that block. Anything before the first block is
+// returned separately so the caller can put it back after the body tag.
+function attachStrays(pieces) {
+  const blocks = [];
+  let leading = '';
+  for (const piece of pieces) {
+    if (BLOCK_TAGS.has(tagNameAt(piece, 1))) { blocks.push(piece); continue; }
+    if (blocks.length) blocks[blocks.length - 1] += piece;
+    else leading += piece;
+  }
+  return { blocks, leading };
+}
+
+// The same scan, with whatever sits before the first block handed back rather
+// than folded in. Used when the document is going to be rebuilt.
+export function scanBody(bodyXml) {
+  return attachStrays(splitBodyPieces(bodyXml));
 }
 
 const XML_ENTITIES = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "'" };
@@ -78,9 +115,9 @@ export function encodeEntities(s) {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-// For a value going inside quotation marks rather than between tags. An author
-// called John "Jack" Smith ended the attribute early and produced a document
-// Word refuses to open, and the author name comes straight from Settings.
+// Escapes a value for use inside an attribute. Quotation marks must be
+// escaped here too: an author name containing one would otherwise end the
+// attribute and produce a file Word cannot open.
 export function encodeAttr(s) {
   return encodeEntities(s).replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 }
@@ -157,9 +194,8 @@ function makePartHasher(zip) {
   };
 }
 
-// What each comment in the package actually says, by the number the body
-// points at it with. A paragraph carries only that number; without this, a
-// comparison can say a comment arrived and not a word of what it asks.
+// Reads word/comments.xml into a map from comment id to author, date, and
+// text. The body only stores comment ids; the text lives in this part.
 function readComments(zip) {
   const out = {};
   const entry = zip.getEntry('word/comments.xml');
@@ -187,22 +223,26 @@ export function readDocx(buffer) {
   const xml = zip.readAsText(entry);
   const bodyStart = xml.indexOf('<w:body');
   const bodyClose = xml.lastIndexOf('</w:body>');
-  // A file caught halfway through a save has the part but not the body, and
-  // the arithmetic below quietly produced nonsense rather than refusing. This
-  // function is what stands between a half written file and the history, so it
-  // has to say no.
+  // A file read partway through a save may have document.xml without a
+  // complete body. Refuse it rather than record a damaged version.
   if (bodyStart === -1 || bodyClose === -1 || bodyClose < bodyStart) {
     throw new Error('Not a readable Word document: the body is missing or incomplete');
   }
   const bodyOpenEnd = xml.indexOf('>', bodyStart) + 1;
   const bodyXml = xml.slice(bodyOpenEnd, bodyClose);
-  const all = splitBody(bodyXml);
+  const { blocks: all, leading } = scanBody(bodyXml);
   const hasher = makePartHasher(zip);
   const sectPr = all.find(b => tagNameAt(b, 1) === 'w:sectPr') || '';
   const blocks = all.filter(b => tagNameAt(b, 1) !== 'w:sectPr')
                     .map(x => { const text = blockText(x); return { xml: x, text, key: blockKey(x, text, hasher) }; });
-  return { zip, prefix: xml.slice(0, bodyOpenEnd), suffix: xml.slice(bodyClose), sectPr, blocks,
-           comments: readComments(zip) };
+  return {
+    zip,
+    // Anything that sat before the first block rejoins the body opening tag,
+    // which is the one place it can be put back without a block to follow.
+    prefix: xml.slice(0, bodyOpenEnd) + leading,
+    suffix: xml.slice(bodyClose),
+    sectPr, blocks, comments: readComments(zip),
+  };
 }
 
 // Removes fragments that point at package parts the shell document may not
@@ -230,20 +270,10 @@ export function buildDocx(shellDoc, blockXmls) {
 }
 
 
-// Rewrites a block as a native Word tracked change, the same markup Word
-// writes when Track Changes is on. Ours side conflicts become deletions and
-// theirs side conflicts become insertions, each attributed to the author of
-// the branch, so the merged file resolves through Word's own Accept and
-// Reject buttons rather than through hand editing. A block that already
-// carries somebody's unaccepted changes is handled rather than refused: the
-// existing revisions are left standing and the new one is layered against
-// them, which is how a document stays workable across several rounds of
-// combining without anyone having to settle in between.
-// Wraps one run, given the revision it is already sitting inside. Text a
-// previous round already marked as deleted stays deleted and is left alone.
-// Text already marked as an insertion, being deleted now, becomes an
-// insertion that was then deleted, which is exactly what Word writes when
-// one author deletes another author's unaccepted insertion.
+// Wraps one run according to the revision it already sits inside. Text
+// already marked as deleted is left alone. Text marked as an insertion that is
+// now being deleted becomes a deletion nested inside the insertion, which is
+// how Word records one author removing another author's unaccepted text.
 function wrapRun(run, kind, enclosing, attrs) {
   if (enclosing === 'del') return run;
   if (kind === 'ins') return enclosing === 'ins' ? run : `<w:ins ${attrs()}>${run}</w:ins>`;
@@ -252,9 +282,9 @@ function wrapRun(run, kind, enclosing, attrs) {
   return `<w:del ${attrs()}>${body}</w:del>`;
 }
 
-// Walks a block, tracking which revision element each run sits inside, and
-// wraps the runs accordingly. A flat replace cannot do this: it has no idea
-// whether the run it is looking at is already somebody else's insertion.
+// Walks a block tracking which revision element each run sits inside, and
+// wraps each run accordingly. A plain regex replace cannot know whether a run
+// is already inside another author's insertion.
 function trackRuns(blockXml, kind, attrs) {
   const token = /<w:(ins|del)\b[^>]*?(\/?)>|<\/w:(ins|del)>|<w:r(?:\s[^>]*)?>[\s\S]*?<\/w:r>/g;
   const stack = [];
@@ -277,6 +307,11 @@ function trackRuns(blockXml, kind, attrs) {
   return out + blockXml.slice(last);
 }
 
+// Rewrites a block as a Word tracked change, so a merged file can be settled
+// with the editor's own Accept and Reject commands. kind is 'del' or 'ins'.
+// A block that already carries unaccepted revisions is handled rather than
+// refused: existing revisions are kept and the new one is layered over them,
+// so a document can be combined repeatedly without being settled in between.
 export function wrapTracked(blockXml, kind, author, startId = 1000) {
   const date = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
   const a = encodeAttr(author || 'Docuherence');
@@ -296,9 +331,8 @@ export function wrapTracked(blockXml, kind, author, startId = 1000) {
     x = x.replace(/<w:pPr\s*\/>/, '<w:pPr></w:pPr>');
     const pprEnd = x.indexOf('</w:pPr>');
     const ppr = pprEnd === -1 ? '' : x.slice(0, pprEnd);
-    // A paragraph mark that already carries a revision from an earlier round
-    // keeps the one it has. Two flags on one mark is not a stronger claim,
-    // it is markup no reader will accept.
+    // A paragraph mark that already carries a revision keeps it. A second flag
+    // on the same mark is invalid markup.
     if (/<w:(?:ins|del)\b/.test(ppr)) {
       return x;
     }
@@ -317,17 +351,13 @@ export function wrapTracked(blockXml, kind, author, startId = 1000) {
 }
 
 // ---- Word level conflicts ---------------------------------------------------
-// A disagreement inside a paragraph used to strike out the whole paragraph
-// and reinsert the whole paragraph with one phrase different. Both copies of
-// several hundred words sat there, near identical, and the reader had to find
-// the difference by eye. That is not a record of a disagreement, it is a
-// puzzle. What follows rebuilds the paragraph once, with only the words that
-// actually differ marked, which is what Word writes for the same situation.
+// When two versions of a paragraph differ, rebuild it once with only the
+// differing words marked, rather than striking out the whole paragraph and
+// inserting it again in full. This matches how Word marks the same change.
 
-// Anything in a run that is not plain text: a picture, a field, a break, a
-// tab, a reference into another part. Text can be cut at a character offset
-// and these cannot, so a paragraph holding any of them is left to the
-// whole-block path rather than quietly mangled.
+// Run content that is not plain text: pictures, fields, breaks, tabs, and
+// references into other parts. These cannot be split at a character offset,
+// so paragraphs containing them are marked as whole blocks instead.
 const NOT_PLAIN_TEXT = /<w:(?:drawing|pict|object|fldChar|instrText|br|tab|sym|footnoteReference|endnoteReference|commentReference|commentRangeStart|commentRangeEnd)\b/;
 
 // Splits a paragraph into its runs, each with the formatting it carries and
@@ -351,16 +381,15 @@ export function paragraphRuns(paragraphXml) {
       .map(x => decodeEntities(x[1])).join('');
     runs.push({ rPr, text });
   }
-  // Markup between the runs, such as a bookmark or a revision element from an
-  // earlier round, would be dropped by a rebuild. Only a paragraph that is
-  // nothing but its runs can be rebuilt safely.
+  // Rebuilding keeps only the runs, so anything between them (a bookmark, an
+  // existing revision) would be lost. Only paragraphs made entirely of runs
+  // are rebuilt.
   if (covered !== body.replace(/<\/w:p>$/, '').length) return null;
   return runs;
 }
 
-// The stretch of text between two character offsets, as runs, each keeping
-// the formatting of the run it came from. This is what lets a bold phrase
-// inside a conflicted paragraph stay bold.
+// Returns the text between two character offsets as runs, each keeping the
+// formatting of the run it came from, so bold and italic survive the rebuild.
 function slice(runs, start, end) {
   const out = [];
   let at = 0;
@@ -379,19 +408,16 @@ function runXml(pieces, tag) {
     `<w:r>${p.rPr}<w:${tag} xml:space="preserve">${encodeEntities(p.text)}</w:${tag}></w:r>`).join('');
 }
 
-// Rebuilds one paragraph holding both readings, with only the differing words
-// marked. Keeps this side's paragraph properties, so the paragraph's own
-// style and spacing survive. Returns null when either side cannot be sliced,
-// and the caller then falls back to marking whole blocks.
+// Rebuilds a paragraph with both readings and only the differing words
+// marked, keeping this side's paragraph properties. Returns null if either
+// paragraph cannot be split; the caller then marks whole blocks.
 export function wordLevelConflict(oursXml, theirsXml, oursAuthor, theirsAuthor, startId = 1000) {
   const ours = paragraphRuns(oursXml);
   const theirs = paragraphRuns(theirsXml);
   if (!ours || !theirs) return null;
 
-  // The comparison has to run over the very characters the slicing will cut,
-  // not over the tidied text used for diffing whole blocks. That text has its
-  // runs of whitespace collapsed, so every offset after the first double
-  // space would land in the wrong place and words would be cut in half.
+  // Diff the exact characters that will be sliced. blockText collapses
+  // whitespace, so offsets taken from it would drift after any double space.
   const oursText = ours.map(r => r.text).join('');
   const theirsText = theirs.map(r => r.text).join('');
   const segments = wordDiff(oursText, theirsText);
@@ -431,13 +457,10 @@ export function wordLevelConflict(oursXml, theirsXml, oursAuthor, theirsAuthor, 
 }
 
 // ---- Comments on otherwise unchanged paragraphs -----------------------------
-// A comment is content. Somebody who reads a paragraph, leaves a note on it
-// and changes not one word has still contributed something, and a merge that
-// drops it has lost work. But a comment is also not a disagreement: two
-// people commenting on the same untouched paragraph are not competing
-// readings of it, so a comment must never turn one paragraph into two.
-// These three helpers let a merge carry a note onto a paragraph it is
-// otherwise taking unchanged.
+// A comment added to a paragraph whose text did not change still has to
+// survive a merge. It must not be treated as a disagreement, so a commented
+// paragraph is never split into two readings. These helpers carry comments
+// onto a paragraph the merge is otherwise keeping as it is.
 
 const COMMENT_MARKERS = /<w:commentRangeStart\s+w:id="(-?\d+)"\s*\/>|<w:commentRangeEnd\s+w:id="(-?\d+)"\s*\/>|<w:commentReference\s+w:id="(-?\d+)"\s*\/>/g;
 
@@ -451,10 +474,8 @@ export function commentIdsIn(blockXml) {
   return ids;
 }
 
-// The same block with the named comments removed, or with all of them
-// removed when no list is given. Used both to compare two readings of a
-// paragraph ignoring their notes, and to drop notes already present on the
-// other side before anything is carried across.
+// Returns the block with the given comment ids removed, or with every comment
+// removed when ids is null.
 export function withoutComments(blockXml, ids = null) {
   return blockXml.replace(COMMENT_MARKERS, (whole, a, b, c) => {
     const id = a ?? b ?? c;
@@ -462,14 +483,8 @@ export function withoutComments(blockXml, ids = null) {
   });
 }
 
-// Puts the comments a block carries onto another reading of the same
-// paragraph, anchored to the paragraph as a whole. The precise span the
-// commenter highlighted cannot be recovered here, because the two readings
-// may lay their runs out differently; the note lands on the right paragraph,
-// which is what the reader needs, rather than on the wrong words.
-// Where each comment sits in a paragraph, as a range over that paragraph's
-// own text. The commenter chose those words, and the range is the only record
-// of which ones they were.
+// Returns the character range each comment covers within the paragraph's
+// text, keyed by comment id.
 export function commentSpans(paragraphXml) {
   const spans = new Map();
   const token = /<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<w:commentRange(Start|End)\s+w:id="(-?\d+)"\s*\/>/g;
@@ -483,10 +498,9 @@ export function commentSpans(paragraphXml) {
   return spans;
 }
 
-// Rewrites a paragraph's runs with marker text inserted at given character
-// offsets, splitting a run where an offset falls inside it. Formatting is
-// carried on each piece, so cutting a run in half to open a comment there
-// does not cost the words their bold or their italic.
+// Rewrites a paragraph's runs with markup inserted at given character
+// offsets, splitting a run where an offset falls inside it. Each piece keeps
+// the formatting of the run it came from.
 function emitWithMarkers(runs, marks) {
   const offsets = [...marks.keys()].sort((a, b) => a - b);
   let out = '', at = 0, next = 0;
@@ -506,16 +520,11 @@ function emitWithMarkers(runs, marks) {
   return out;
 }
 
-// Puts the comments a block carries onto another reading of the same
-// paragraph.
-//
-// The commenter highlighted particular words, and those words are worth
-// keeping. So the span is read out of their reading as a range of text, and
-// that text is looked for in ours. Found once, the comment lands on the same
-// words it was written about. Found nowhere, or found several times with no
-// way to tell which was meant, it lands on the paragraph instead, because a
-// note on the right paragraph is useful and a note on the wrong words is
-// worse than useless.
+// Copies the comments from theirsXml onto oursXml, another version of the same
+// paragraph. Each comment is anchored to the same words it covered in
+// theirsXml when those words appear exactly once in oursXml. Otherwise it is
+// anchored to the whole paragraph, since guessing at the words could attach
+// it to the wrong ones.
 export function graftComments(oursXml, theirsXml) {
   const mine = commentIdsIn(oursXml);
   const ids = commentIdsIn(theirsXml).filter(id => !mine.includes(id));
@@ -533,9 +542,9 @@ export function graftComments(oursXml, theirsXml) {
     oursXml.slice(0, bodyStart) + opens(ids) + oursXml.slice(bodyStart, bodyEnd)
     + closes(ids) + oursXml.slice(bodyEnd);
 
-  // Ours has to be rebuildable for a marker to be placed inside it. A
-  // paragraph holding a picture, a field, or comments of its own is left to
-  // the paragraph wide anchoring below.
+  // Placing a marker inside ours requires rebuilding its runs. Paragraphs that
+  // cannot be rebuilt (pictures, fields, existing comments) get whole
+  // paragraph anchoring.
   const runs = paragraphRuns(oursXml);
   if (!runs) return wholeParagraph();
 
@@ -575,12 +584,9 @@ export function conflictParagraph(label, fill) {
          `<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">${t}</w:t></w:r></w:p>`;
 }
 
-// Applies shading to an existing paragraph so conflicting content is visibly
-// grouped with its marker lines when the merged file opens in Word.
-// Everything that must precede w:shd inside w:pPr, in the order the schema
-// fixes. Paragraph properties are a sequence rather than a set: shading placed
-// ahead of w:pStyle is the kind of thing a reader repairs a document over, and
-// a repaired document is rebuilt by the reader rather than read as written.
+// Elements that must come before w:shd inside w:pPr. The schema fixes the
+// order of paragraph properties, and a reader that finds them out of order
+// treats the file as damaged and offers to repair it.
 const BEFORE_SHD = [
   'w:pStyle', 'w:keepNext', 'w:keepLines', 'w:pageBreakBefore', 'w:framePr',
   'w:widowControl', 'w:numPr', 'w:suppressLineNumbers', 'w:pBdr',
@@ -599,6 +605,8 @@ function shdInsertionPoint(ppr) {
   return at;
 }
 
+// Applies background shading to a paragraph, placing w:shd where the schema
+// requires it within the paragraph properties.
 export function shadeBlock(blockXml, fill) {
   if (!blockXml.startsWith('<w:p')) return blockXml;
   const shd = `<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>`;
@@ -617,9 +625,8 @@ export function shadeBlock(blockXml, fill) {
     return blockXml.slice(0, open + 7) + inner.slice(0, at) + shd + inner.slice(at)
       + blockXml.slice(close);
   }
-  // Word and LibreOffice both write <w:pPr/> for a paragraph with no
-  // properties. Adding a second properties element beside it is markup no
-  // reader will accept, so the empty one is opened up instead.
+  // Word and LibreOffice write <w:pPr/> for a paragraph with no properties.
+  // Open it up rather than adding a second w:pPr, which would be invalid.
   if (/<w:pPr\s*\/>/.test(blockXml)) {
     return blockXml.replace(/<w:pPr\s*\/>/, `<w:pPr>${shd}</w:pPr>`);
   }
@@ -628,34 +635,30 @@ export function shadeBlock(blockXml, fill) {
   return blockXml.slice(0, openEnd) + `<w:pPr>${shd}</w:pPr>` + blockXml.slice(openEnd);
 }
 
-// A document this application creates has to look like a document Word would
-// have created. The package below was once four parts with a single namespace
-// declared, which is legal on paper and which LibreOffice refuses outright as
-// a corrupt file. Readers expect the conventional furniture: the properties,
-// the style part, the namespace declarations, and a section with a real page
-// size on it. A file nobody can open is not a small file, it is a lost one.
+// The package for a newly created document. It includes what Word itself
+// writes: document and extended properties, a style part, the usual namespace
+// declarations, and a section with a real page size. LibreOffice rejects a
+// package with less than this as corrupt.
 
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const PKG_REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const OFFICE_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 
-// Declared on w:document because a reader resolves every prefix it meets
-// against this list, and a document carrying only w: has nowhere to put the
-// relationship and markup compatibility attributes it will grow later.
+// Namespace declarations for w:document. Pictures and other content added
+// later need the r:, wp: and mc: prefixes to be declared.
 const DOC_NS = [
   `xmlns:w="${W_NS}"`,
   `xmlns:r="${OFFICE_REL}"`,
   'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"',
   'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"',
-  // The xml prefix is bound by the language itself and is deliberately not
-  // listed. Redeclaring it is pointless at best and is rejected outright by
-  // some readers, which would have traded one unopenable file for another.
+  // The xml prefix is predefined and must not be declared; some readers
+  // reject a document that does.
 ].join(' ');
 
-// US Letter with one inch margins, in twentieths of a point. A section with
-// no page size leaves the reader to invent one, and two readers invent
-// differently, so the same document repaginates as it travels.
+// US Letter with one inch margins, in twentieths of a point. Without an
+// explicit page size each reader picks its own, and the document paginates
+// differently depending on where it is opened.
 const SECT_PR =
   '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/>' +
   '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" ' +

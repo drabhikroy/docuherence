@@ -15,14 +15,11 @@
 
 import { splitBody, readDocx, buildDocx, decodeEntities, encodeEntities } from './docx.js';
 
-// Markup that means a block is beyond what text level editing can safely
-// preserve: revision marks, field codes, notes, embedded objects, drawings,
-// and content controls. Rewriting run text inside any of these risks breaking
-// the structure that owns it.
-// pPrChange and rPrChange are revision marks too: they record what the
-// formatting used to be before someone changed it with Track Changes on. They
-// were missing from this list, so a paragraph carrying only a tracked
-// formatting change was treated as ordinary and editable.
+// Markup that makes a block unsafe to edit at the text level: revision marks
+// (including pPrChange and rPrChange, which record tracked formatting
+// changes), field codes, notes, embedded objects, drawings, and content
+// controls. Rewriting run text inside any of these risks breaking the
+// structure that owns it.
 const UNSAFE = /<w:(?:ins|del|moveFrom|moveTo|fldChar|instrText|footnoteReference|endnoteReference|commentReference|drawing|object|pict|sdt|pPrChange|rPrChange)\b/;
 
 // Pulls an attribute value from an element's opening tag.
@@ -33,15 +30,12 @@ function attr(xml, tag, name) {
   return m ? m[1] : '';
 }
 
-// The paragraph properties element, which carries the named style, the
-// justification, and list membership. Returned whole so it is handed back
-// unchanged.
-// Word nests a whole pPr inside pPrChange when Track Changes records a
-// formatting change, so the first closing tag is not necessarily the right one.
-// A non greedy match stopped at the inner one and returned half an element,
-// which insertParagraphAfter then copied into a new paragraph. Unbalanced
-// markup in a body is a document Word refuses to open, so this counts the
-// nesting rather than guessing.
+// Returns the paragraph properties element (style, justification, list
+// membership) whole, so it can be handed back unchanged. Word nests a complete
+// pPr inside pPrChange when it records a tracked formatting change, so the
+// first closing tag may belong to the inner one. Count the nesting rather
+// than matching lazily, since half an element produces a file Word will not
+// open.
 function paragraphProps(blockXml) {
   const open = blockXml.indexOf('<w:pPr>');
   if (open < 0) return '';

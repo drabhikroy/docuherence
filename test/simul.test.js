@@ -170,10 +170,9 @@ test('a disagreement the paragraphs cannot be paired for keeps both readings who
   assert.ok(xml.includes('<w:delText'), 'deleted text moved into w:delText');
 });
 
-// A block that already carries somebody unaccepted work is the ordinary case,
-// not the awkward one: it is what every copy looks like after a combine that
-// nobody has settled yet. Refusing it was what pushed merges onto the shaded
-// marker path and let one set of markers end up inside another.
+// A block that already carries unaccepted revisions is common: it is what a
+// document looks like after a combine that has not been settled yet. These
+// cover wrapping such blocks rather than refusing them.
 test('one author deleting another author unaccepted insertion keeps both names', () => {
   const jerrysInsertion =
     '<w:p><w:ins w:id="1" w:author="Jerry Garcia" w:date="2026-01-01T00:00:00Z">' +

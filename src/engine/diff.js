@@ -1,17 +1,14 @@
 // diff.js
-// Comparison logic. Docuherence compares documents at two grains: whole blocks
-// (paragraphs and tables) and words within a changed pair of blocks. This is
-// how a reader sees changes even when nobody turned on Track Changes: the two
-// XML bodies are compared directly, as Simul Docs does, so nothing is missed.
+// Comparison logic, at two levels: whole blocks (paragraphs and tables) and
+// words within a changed pair of blocks. The two XML bodies are compared
+// directly, so changes are found whether or not Track Changes was on.
 
 // Myers greedy diff over arrays of strings. Returns an edit script of
 // { op: 'eq' | 'del' | 'ins', a, b } entries indexed into both inputs.
-// Above this many edits the search is abandoned and the two sides are reported
-// as one wholesale replacement. The algorithm keeps a copy of its frontier for
-// every step so it can walk back, which costs memory proportional to the square
-// of the number of edits. On a document someone rewrote from top to bottom that
-// grows fast enough to take the application down, and a comparison that never
-// returns is worse than a coarse one that does.
+// Above this many edits the search stops and the two sides are reported as a
+// single replacement. The algorithm stores its frontier at every step, so
+// memory grows with the square of the number of edits; on a fully rewritten
+// document that is enough to exhaust memory.
 const MAX_EDITS = 3000;
 
 export function myersDiff(a, b) {
@@ -89,10 +86,9 @@ export function wordDiff(oldText, newText) {
 // Similarity between two texts by token overlap, used to decide whether a
 // delete plus insert at the same spot is really one edited paragraph.
 export function similarity(a, b) {
-  // Tokens are compared without punctuation or case, so "line" and "line,"
-  // count as the same word. Without this, one added comma can push two
-  // versions of a paragraph below the pairing threshold and turn a small
-  // edit into an unrelated delete plus insert.
+  // Compare tokens without punctuation or case, so "line" and "line," match.
+  // Otherwise one added comma can push two versions of a paragraph below the
+  // pairing threshold and turn a small edit into a delete plus an insert.
   const strip = (t) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
   const sa = new Set(tokenize(a).map(strip).filter(Boolean));
   const sb = new Set(tokenize(b).map(strip).filter(Boolean));
@@ -129,11 +125,8 @@ export function compareBlocks(oldBlocks, newBlocks) {
   while (i < script.length) {
     if (script[i].op === 'eq') {
       const a = script[i].a, b = script[i].b;
-      // A paragraph whose words are untouched can still have changed: somebody
-      // may have left a comment on it. Comments are not text and carry no
-      // text, so every measure of difference here read such a version as
-      // nothing at all: no added, no removed, no edited, above a version that
-      // plainly said somebody had done something.
+      // Identical text can still hide a change: a comment added or removed.
+      // Comments carry no body text, so they are compared separately.
       const gained = commentsOn(newBlocks[b]), lost = commentsOn(oldBlocks[a]);
       const added = [...gained].filter(id => !lost.has(id)).length;
       const removed = [...lost].filter(id => !gained.has(id)).length;
@@ -182,9 +175,8 @@ export function compareBlocks(oldBlocks, newBlocks) {
   // move. Marking it as such saves the reader from re-reading it twice.
   const delRows = rows.filter(r => r.type === 'deleted' && r.text.trim());
   const insRows = rows.filter(r => r.type === 'inserted' && r.text.trim());
-  // Each insertion can be the destination of one move only. Without this, a
-  // document repeating the same line twice had both deletions claim the same
-  // insertion, and the second pairing overwrote the first.
+  // Each insertion can be the destination of only one move. If a line
+  // appears twice, both deletions would otherwise claim the same insertion.
   const claimed = new Set();
   for (const d of delRows) {
     const match = insRows.find(r =>

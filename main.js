@@ -81,16 +81,10 @@ function hasUnsavedWork(docId) {
     const p = wm?.file || workspace.workingPath(docId, refs.head);
     if (!fs.existsSync(p)) return false;
     const onDisk = sha256(fs.readFileSync(p));
-    // The recorded version, or the marked reading of it this application
-    // wrote when a colleague's work arrived. Both are this program's doing,
-    // not the person's.
-    //
-    // Leaving out the second was a real fault and a quiet one. The marked
-    // file does not match the version it came from, so every later pull read
-    // it as work the person had typed and never saved, and refused to touch
-    // it. Their colleague's next version, and the one after that, arrived in
-    // the history and never reached the document. Nothing failed, nothing was
-    // reported, and the page simply stopped keeping up.
+    // The file is unchanged if it matches either the recorded version or the
+    // marked copy written when a colleague's work arrived. The marked copy
+    // must be recognised here too: otherwise it looks like unsaved typing,
+    // and later arrivals would refuse to update the file.
     return onDisk !== recorded.blob && onDisk !== wm?.marked;
   } catch {
     return false;
@@ -140,12 +134,9 @@ function pullAndCatchUp() {
     // Replacing a file that holds work the person never saved would destroy it,
     // so the arriving version waits in the history and the file is left alone.
     if (unsaved.has(d.id)) continue;
-    // Otherwise the file they open follows the timeline without being asked,
-    // carrying the arriving changes marked as a review: struck through and
-    // underlined under the name of whoever made them, to accept or reject in
-    // the editor exactly as with any tracked change. The version before it
-    // arrived is what those marks are measured against, so the person sees
-    // what moved rather than a document that quietly became different.
+    // Otherwise update the working file to the new head. Unless marking is
+    // turned off in Settings, the changes since the previous head are marked
+    // as tracked changes by their author, to accept or reject in the editor.
     try {
       const branch = workspace.store(d.id).refs().head;
       const was = before.get(d.id);
@@ -156,11 +147,8 @@ function pullAndCatchUp() {
       const marking = was && loadSettings().markArrivals !== false;
       let marked = false;
       if (marking) {
-        // Marking is a courtesy laid on top of catching up, and it must never
-        // cost the person the catching up itself. Anything that goes wrong
-        // while marking leaves them with the colleague's work unmarked, which
-        // is the outcome they would have had anyway, rather than with a file
-        // still showing the version before it arrived.
+        // If marking fails for any reason, fall back to a plain checkout, so
+        // the file still catches up.
         try {
           workspace.checkoutShowingChanges(d.id, branch, was);
           marked = true;
@@ -230,11 +218,22 @@ function lastTouched(docId) {
   }
 }
 
+// The message recorded on a version saved from an editor. Names the editor
+// when one has been chosen and is installed. The message is read later by
+// collaborators too, so it says "Saved in LibreOffice" rather than "Saved in
+// your editor".
+function savedInLabel() {
+  const chosen = loadSettings().editor;
+  const found = detectEditors().find(e => e.id === chosen);
+  return found ? `Saved in ${found.name}` : 'Saved in an editor';
+}
+
 function startWatcher(docId) {
   stopWatcher(docId);
   const author = workspace.config().author || loadSettings().author || 'me';
   const stop = watchWorkingFile(workspace, docId, {
     author,
+    message: savedInLabel(),
     // The payload carries enough for the interface to offer a revision
     // note prompt, and to explain when a collision diverted the save to
     // a parallel branch instead of the branch that moved underneath it.
@@ -250,15 +249,10 @@ function startWatcher(docId) {
     },
   });
   watchers.set(docId, stop);
-  // A heartbeat in the collaboration folder tells everyone else this person is
-  // editing right now.
-  //
-  // Nothing tells this application that an editor was closed, and watchers are
-  // only stopped when the application quits, so a document opened once went on
-  // announcing an editor at work for the rest of the session, and every further
-  // document added another. Editing right now has to mean something, so the
-  // heartbeat follows the file: it stops when the file has sat untouched, and
-  // starts again the moment it is written.
+  // A heartbeat in the collaboration folder tells collaborators this person
+  // is editing. There is no signal when an editor closes, so the heartbeat
+  // follows the file instead: it stops once the file has been untouched for a
+  // while and starts again when the file is written.
   writePresence(workspace, docId);
   let announcing = true;
   heartbeats.set(docId, setInterval(() => {
@@ -462,20 +456,11 @@ ipcMain.handle('doc:create', (_e, title) => {
 // watcher records every save the same.
 
 
-// Returns the working file for a copy, without ever discarding work.
-//
-// Checking out overwrites the working file with the last recorded version,
-// which is right when switching copies and wrong the rest of the time: a save
-// made in Word and not yet recorded, whether because the watcher is still
-// inside its debounce or because the application was restarted while the
-// document sat open, lives only in that file. So the working file is reused
-// when it already belongs to the copy being read, and anything it holds that
-// has not been recorded is recorded first rather than thrown away.
-// Reading never records. Only two things in this application record a version:
-// the watcher, when the person saves in their editor, and Save as a version on
-// the page. Reading used to record as well, to keep a later checkout from
-// destroying an unsaved save, and that protection now lives where the
-// destruction would happen instead.
+// Returns the working file for a copy without discarding anything and
+// without recording a version. If the working file already belongs to this
+// copy it is reused as it is, since it may hold a save from the editor that
+// has not been recorded yet. Otherwise the copy is checked out. Anything that
+// replaces the working file calls protectUnsavedWork first.
 function openForReading(docId, branch) {
   const meta = workspace.readWorkingMeta(docId);
   const path = workspace.workingPath(docId, branch);
@@ -544,9 +529,8 @@ ipcMain.handle('doc:applyEdits', (_e, docId, edits, message, fingerprint, record
   const watching = watchers.has(docId);
   if (watching) stopWatcher(docId);
   fs.writeFileSync(p, applyEdits(current, edits));
-  // Handing the work to an editor is not the same as saving it. The text has to
-  // reach the file for the editor to open it, but the person has not saved
-  // anything yet, so no version is recorded and nobody is told.
+  // Write the page's text into the file so the editor can open it, but record
+  // no version: the person has not saved yet.
   const commit = record ? workspace.commitWorkingFile(docId, {
     author: loadSettings().author || 'me',
     message: message || 'Edited in Docuherence',
@@ -695,9 +679,8 @@ ipcMain.handle('doc:merge', (_e, docId, source, target) => {
 });
 
 ipcMain.handle('doc:revert', (_e, docId, commitId) => {
-  // Going to another version replaces the file, so anything unsaved is kept
-  // first. Without this, using a colleague's newer version quietly discarded
-  // whatever the person had in hand.
+  // Going to another version replaces the working file, so record any unsaved
+  // work first.
   protectUnsavedWork(docId);
   const c = workspace.revert(docId, commitId, { author: loadSettings().author || 'me' });
   pushSafely(docId);
@@ -727,7 +710,7 @@ ipcMain.handle('doc:delete', async (_e, docId, title) => {
   const r = await dialog.showMessageBox(win, {
     type: 'warning',
     message: `Delete "${title}" and its whole history?`,
-    detail: 'Working copies in Word stay on disk. This removes the tracked history only, and it cannot be undone.',
+    detail: 'Working copies stay on disk. This removes the tracked history only, and it cannot be undone.',
     buttons: ['Cancel', 'Delete history'],
     defaultId: 0,
     cancelId: 0,
@@ -793,6 +776,22 @@ ipcMain.handle('share:importBundle', async () => {
 // Choosing a collaboration folder immediately pushes current heads and
 // pulls anything waiting, so both sides converge without a second step.
 ipcMain.handle('sync:setFolder', async () => {
+  // Require a name before sharing. In the shared folder each person is
+  // identified by their name, so two people without one would be treated as
+  // the same person: each would skip the other's bundles as their own and
+  // delete them as stale copies, and neither would receive anything.
+  const name = (workspace.config().author || loadSettings().author || '').trim();
+  if (!name) {
+    await dialog.showMessageBox(win, {
+      type: 'info',
+      message: 'Add your name before you start sharing',
+      detail: 'Your name is how your colleagues tell your work from theirs, and how '
+        + 'Docuherence tells their files from yours in the shared folder. Open '
+        + 'Settings, type your name, save, and then choose the folder again.',
+      buttons: ['OK'],
+    });
+    return null;
+  }
   const r = await dialog.showOpenDialog(win, {
     title: 'Choose a shared folder for collaboration',
     properties: ['openDirectory', 'createDirectory'],

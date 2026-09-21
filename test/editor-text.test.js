@@ -1,9 +1,8 @@
 // editor-text.test.js
-// The page is a contenteditable surface, so what a person typed has to be
-// read back out of the browser's own markup before it can be written into the
-// document. That reading is where text goes missing, and it goes missing
-// quietly: every word is still present, joined to its neighbour, which no
-// assertion about length or content would catch.
+// The page is a contenteditable surface, so typed text has to be read back
+// out of the browser's markup before it is written to the document. The
+// failures here are hard to spot: every word survives, but line boundaries
+// are lost and neighbouring words are joined.
 //
 // Following ui-labels.test.js, the pure functions are lifted out of the
 // interface source and exercised directly, since the interface itself has no

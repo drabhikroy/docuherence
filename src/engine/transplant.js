@@ -79,13 +79,11 @@ function relsNameFor(partName) {
   return path.posix.join(dir, '_rels', `${base}.rels`);
 }
 
-// Comments, footnotes and endnotes are not reached through a relationship id.
-// Each lives in a part of its own and is pointed at from the paragraph by a
-// plain number, so carrying a paragraph across means carrying the element it
-// names and renumbering it against whatever the shell already holds. Leaving
-// the number behind and not the element is worse than dropping both: the
-// reference resolves to nothing, the reader calls the file damaged, and the
-// person is shown a comment with no author and no words in it.
+// Comments, footnotes and endnotes are referenced by a plain numeric id rather
+// than a relationship id, and their content lives in a separate part. Moving a
+// paragraph that refers to one means copying the element too and renumbering
+// it against the ids the shell already uses. A reference whose element was not
+// copied makes the file invalid.
 const ID_SPACES = [
   {
     part: 'word/comments.xml',
@@ -130,12 +128,10 @@ function readIdSpace(zip, spec) {
   return { root, items };
 }
 
-// What a comment, footnote or endnote actually is, as opposed to what it is
-// numbered. Two documents descended from one original hold the same note with
-// the same id, and two people writing independently both get id 1 from Word
-// for notes that have nothing to do with each other. Numbering therefore
-// says nothing about identity, and only the content can: who wrote it, when,
-// and what it says.
+// Identifies a comment, footnote or endnote by its content rather than its id.
+// Ids are assigned per document, so two unrelated notes can share an id while
+// the same note keeps its id across copies of one document. Author, date and
+// text together distinguish them.
 function contentSignature(element) {
   const open = /^<[^>]*>/.exec(element)?.[0] || '';
   const author = /\bw:author="([^"]*)"/.exec(open)?.[1] || '';
@@ -294,14 +290,9 @@ export function createTransplanter(shellZip, sourceZip) {
     return mapped;
   }
 
-  // Rewrites every relationship reference in a block. Attributes in the r
-  // namespace (r:id, r:embed, r:link and friends) all name relationships.
-  // References that cannot be carried are pruned: drawings, pictures, and
-  // objects holding a dead id are removed whole; a hyperlink with a dead id
-  // is unwrapped so its text survives.
-  // Carries the comment, footnote or endnote a block names, renumbering it,
-  // and rewrites the block's own numbers to match. A reference the source
-  // cannot account for is removed rather than left pointing at nothing.
+  // Carries the comments, footnotes and endnotes a block refers to into the
+  // shell, renumbering them, and rewrites the block's references to match. A
+  // reference the source cannot resolve is removed.
   function carryNumbered(blockXml) {
     let x = blockXml;
     for (const st of spaces) {
@@ -340,10 +331,17 @@ export function createTransplanter(shellZip, sourceZip) {
     return fresh;
   }
 
+  // Rewrites a block from the source package so every reference in it
+  // resolves in the shell: relationship ids first, then numbered parts.
   function remapBlock(blockXml) {
     return carryNumbered(remapRels(blockXml));
   }
 
+  // Rewrites every relationship reference in a block. Attributes in the r
+  // namespace (r:id, r:embed, r:link and so on) all name relationships.
+  // References that cannot be carried are pruned: drawings, pictures and
+  // objects with an unresolvable id are removed whole, and a hyperlink with
+  // one is unwrapped so its text survives.
   function remapRels(blockXml) {
     let dead = false;
     let x = blockXml.replace(/\b(r:[A-Za-z]+)="([^"]+)"/g, (whole, attr, id) => {

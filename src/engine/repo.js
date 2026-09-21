@@ -42,14 +42,10 @@ function markChangedWords(ours, theirs, oursAuthor, theirsAuthor, nextId) {
   return out;
 }
 
-// A paragraph taken in this copy's reading may still be one the other person
-// left a note on. Their notes are carried onto it; the paragraph itself is
-// not replaced, so formatting on this side survives, and no comment turns an
-// untouched paragraph into a disagreement.
-//
-// Notes both sides already share keep the id they were written with, so an
-// id this copy already refers to is one of those and is left alone rather
-// than arriving a second time.
+// A paragraph kept in this copy's form may carry comments the other side
+// added. Carry those comments across without replacing the paragraph, so this
+// side's formatting is kept. The transplanter recognises comments both sides
+// already share, so they are not duplicated.
 function withIncomingComments(item, tp) {
   if (!item.theirsXml) return item.xml;
   const mine = commentIdsIn(item.xml);
@@ -205,10 +201,8 @@ export class Workspace {
 
   // Creates a brand new blank document tracked from its first breath.
   createDocument(title, { author } = {}) {
-    // A blank page, not a page with the title typed on it. The name belongs
-    // to the document, is kept in its metadata and shown in the sidebar, and
-    // writing it into the body made it the person's first paragraph, which
-    // they then had to delete before they could start.
+    // Start with a blank page. The title is stored in the document metadata,
+    // not written into the body.
     const buf = makeDocx(['']);
     const docId = crypto.randomUUID().slice(0, 8);
     const dir = path.join(this.root, 'repos', docId);
@@ -249,18 +243,15 @@ export class Workspace {
     return p;
   }
 
-  // The same, except that whatever changed between fromCommitId and the head
-  // of the branch is marked in the file as a tracked change by whoever made
-  // it. Used when a collaborator's work arrives: the person opens their
-  // document and sees their colleague's edits struck through and underlined,
-  // to accept or reject as they would any review.
+  // Like checkout, but marks everything that changed between fromCommitId and
+  // the branch head as tracked changes by the head's author. Used when a
+  // collaborator's work arrives, so it can be reviewed in the editor.
   //
-  // The marked file deliberately does not match the version it came from, so
-  // its hash is recorded in the working metadata. Without that, every later
-  // check would read the difference as work the person typed and never saved:
-  // arriving versions would stop updating the file, the interface would claim
-  // unsaved changes forever, and the next save would record the marks as
-  // though they were content somebody wrote.
+  // The marked file differs from the stored version, so its hash is recorded
+  // in the working metadata. Code that checks for unsaved work compares
+  // against both hashes; otherwise the marks would look like unsaved typing,
+  // later arrivals would stop updating the file, and the next save would
+  // record the marks as content.
   checkoutShowingChanges(docId, branch, fromCommitId) {
     const p = this.checkout(docId, branch);
     const store = this.store(docId);
@@ -288,19 +279,17 @@ export class Workspace {
     const buf = fs.readFileSync(p);
     let baseId = refs.branches[branch];
     const head = store.commits()[baseId];
-    // A file that is byte for byte the recorded version is not a save. Neither
-    // is one that is exactly the marked reading of that version written by
-    // checkoutShowingChanges: the marks came from here, not from the person.
+    // Not a save if the file is identical to the recorded version, or to the
+    // marked copy written by checkoutShowingChanges.
     const onDisk = sha256(buf);
     if (head && onDisk === head.blob) return null;
     if (wm && wm.marked && onDisk === wm.marked) return null;
     readDocx(buf); // refuses to record a half written or corrupt save
 
-    // Collision detection, in the manner of Simul Docs: the branch moved
-    // while this copy was open (a collaborator's work arrived and fast
-    // forwarded it), so this save grows a parallel branch from the version
-    // the person actually edited. Nothing is overwritten and no one is
-    // blocked; the two lines of work sit side by side until merged.
+    // The branch moved while this copy was open, because a collaborator's
+    // work arrived. Record this save on a parallel branch grown from the
+    // version the person actually edited, so nothing is overwritten. The two
+    // lines of work can be combined later.
     let parallelBranch = null;
     if (wm && wm.base && wm.base !== baseId) {
       const slugged = (author || 'me').toLowerCase().replace(/[^\w-]+/g, '-');
@@ -316,7 +305,9 @@ export class Workspace {
     const blob = store.putObject(buf);
     const c = store.addCommit({
       blob, parents: [baseId], branch,
-      author: author || 'me', message: message || 'Saved in your editor',
+      // Stored messages are read by every collaborator, so the default names
+      // no particular editor and does not address the reader as "you".
+      author: author || 'me', message: message || 'Saved in an editor',
     });
     if (parallelBranch) store.setHead(branch);
     this.writeWorkingMeta(docId, { branch, base: c.id, file: p });
@@ -340,11 +331,10 @@ export class Workspace {
     return c;
   }
 
-  // The external review round trip, in the manner of Simul Docs. A clean
-  // copy of some version goes out to a client or counsel; their marked up
-  // file comes back by email; importing it here grows a review branch from
-  // exactly the version they were sent, so compare shows precisely what
-  // they changed and merge folds it in like any collaborator's branch.
+  // External review. A copy of some version is sent to a reviewer and their
+  // edited file comes back. Importing it grows a review branch from the
+  // version they were sent, so compare shows exactly what they changed and
+  // merge folds it in like any other branch.
   importReturnedCopy(docId, filePath, { fromCommitId, from, author } = {}) {
     const store = this.store(docId);
     const commits = store.commits();
@@ -448,9 +438,10 @@ export class Workspace {
     return result;
   }
 
-  // Merges sourceBranch into targetBranch. Clean regions splice together
-  // silently; conflicting regions keep both readings, shaded and labelled,
-  // and the result lands as a two parent version on the target branch.
+  // Merges sourceBranch into targetBranch. Regions changed on only one side
+  // are taken as they are; regions changed on both are written as tracked
+  // changes. The result is recorded as a version with two parents on the
+  // target branch.
   merge(docId, sourceBranch, targetBranch, { author } = {}) {
     const store = this.store(docId);
     const refs = store.refs();
@@ -477,19 +468,13 @@ export class Workspace {
     for (const item of merged) {
       if (item.conflict) {
         const c = item.conflict;
-        // Conflicts are written as native tracked changes: this branch's
-        // reading as deletions by its author, the incoming reading as
-        // insertions by its author. Word's own Accept and Reject buttons
-        // then settle each conflict, exactly as a reviewer already knows how
-        // to do, and that is the only thing a merged document ever contains.
-        //
-        // There was a fallback here that wrote shaded marker paragraphs when
-        // a block already carried somebody's unaccepted changes. It was a
-        // trap. Combining twice without settling in between put one set of
-        // markers inside another, and by then the first set was ordinary
-        // text that nobody could tell from the writing around it. Layering
-        // revisions is now handled in wrapTracked, so the path that produced
-        // that mess is gone rather than merely harder to reach.
+        // Conflicts are written as tracked changes: this branch's reading as
+        // deletions by its author and the incoming reading as insertions by
+        // theirs, settled with the editor's Accept and Reject commands.
+        // Paired paragraphs are marked word by word; anything that cannot be
+        // paired is marked as whole blocks. wrapTracked handles blocks that
+        // already carry unaccepted revisions, so repeated merges without
+        // settling in between still produce valid markup.
         const incoming = c.theirs.map(b => ({ ...b, xml: tp.remapBlock(b.xml) }));
         const wordLevel = markChangedWords(c.ours, incoming, oursAuthor, theirsAuthor,
           () => (trackId += 500));

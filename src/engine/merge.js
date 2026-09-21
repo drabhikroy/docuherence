@@ -3,8 +3,8 @@
 // the nearest shared ancestor of the two branches. Each side's edits become
 // hunks over base coordinates; hunks that do not overlap on the base apply
 // independently, so two people editing different paragraphs merge silently.
-// Hunks that do overlap keep both readings and surface as a conflict, which
-// mirrors how Simul Docs isolates conflicting edits for the owner to settle.
+// Hunks that overlap keep both readings and are reported as a conflict for
+// the owner to settle.
 
 import { myersDiff } from './diff.js';
 
@@ -118,9 +118,9 @@ export function merge3(baseBlocks, oursBlocks, theirsBlocks) {
     const oursChanged = g.hunks.some(h => h.side === 'ours');
     const theirsChanged = g.hunks.some(h => h.side === 'theirs');
     if (oursKeys === theirsKeys) {
-      // Both sides made the same change. The wording is settled, but each
-      // side may have left different notes on it, so the other reading rides
-      // along here too wherever the two segments line up block for block.
+      // Both sides made the same change. Their comments may still differ, so
+      // the other side's block is attached wherever the two segments match
+      // block for block, for the caller to carry comments across.
       out.push(...oursSeg.map((x, k) => ({
         ...x, origin: 'both',
         theirsXml: theirsSeg.length === oursSeg.length ? theirsSeg[k].xml : null,
@@ -155,12 +155,10 @@ export function merge3(baseBlocks, oursBlocks, theirsBlocks) {
     if (gi < groups.length && groups[gi].bStart === p) continue;
     const oursIdx = mo.get(p);
     const theirsIdx = mt.get(p);
-    // The other side's reading of this same paragraph rides along. The block
-    // itself is still taken in our reading, so formatting on this side
-    // survives; what the other reading is needed for is anything it carries
-    // that ours does not, such as a comment somebody left without changing a
-    // word. Without this the paragraph looks unchanged, our copy wins, and
-    // their note is gone with no trace that it ever existed.
+    // Attach the other side's version of this unchanged paragraph. The block
+    // is still taken from our side, keeping our formatting, but the caller
+    // needs the other version to carry across anything it has that ours does
+    // not, such as a comment added without changing the text.
     out.push({
       ...(oursIdx !== undefined ? oursBlocks[oursIdx] : baseBlocks[p]),
       origin: 'base',

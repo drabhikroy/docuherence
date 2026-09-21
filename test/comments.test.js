@@ -210,9 +210,8 @@ test('a version whose only change is a comment does not read as nothing', () => 
   const after = readDocx(noted).blocks;
   const r = compareBlocks(before, after);
 
-  // Every other measure here is about words, and nobody changed any. The
-  // version plainly said somebody had done something, and the comparison
-  // answered that nothing had happened.
+  // No words changed, so every text measure reports nothing. The comment has
+  // to be counted on its own.
   assert.equal(r.stats.commented, 1, 'the comment is counted');
   const row = r.rows.find(x => x.type === 'commented');
   assert.ok(row, 'the paragraph it sits on is singled out');
@@ -267,4 +266,55 @@ test('a paragraph that gained a comment is not marked as rewritten', () => {
     const xml = readDocx(marked).blocks.map(b => b.xml).join('');
     assert.ok(!/<w:delText/.test(xml), 'no sentence is struck out over a comment');
   }
+});
+
+// ---- What a tracked change promises -----------------------------------------
+// Accepting every mark must give the new version and rejecting every mark
+// must give the old one. The failure these guard against is easy to miss:
+// every word is present but paragraphs end up in the wrong order.
+
+const acceptAll = (xml) => xml
+  .replace(/<w:del\b[^>]*>[\s\S]*?<\/w:del>/g, '')
+  .replace(/<w:ins\b[^>]*>([\s\S]*?)<\/w:ins>/g, '$1');
+const rejectAll = (xml) => xml
+  .replace(/<w:ins\b[^>]*>[\s\S]*?<\/w:ins>/g, '')
+  .replace(/<w:del\b[^>]*>([\s\S]*?)<\/w:del>/g, '$1')
+  .replace(/<w:delText(\s[^>]*)?>/g, '<w:t$1>').replace(/<\/w:delText>/g, '</w:t>');
+// Runs inside a paragraph join with nothing between them; only the paragraph
+// break separates words.
+const paragraphsOf = (xml) => xml.split('</w:p>')
+  .map(p => [...p.matchAll(/<w:t[^>]*>([^<]*)</g)].map(m => m[1]).join(''))
+  .filter(t => t.length);
+
+function bothWays(before, after) {
+  const marked = markChanges(makeDocx(before), makeDocx(after), 'Priya');
+  assert.ok(marked, 'there was something to mark');
+  const xml = readDocx(marked).blocks.map(b => b.xml).join('');
+  assert.deepEqual(paragraphsOf(acceptAll(xml)), after, 'accepting everything gives the new version');
+  assert.deepEqual(paragraphsOf(rejectAll(xml)), before, 'rejecting everything gives the old version');
+}
+
+test('a rewritten paragraph can be accepted or rejected back to either version', () => {
+  bothWays(['One line', 'Two line', 'Three line'],
+           ['One line', 'Two lines rewritten', 'Three line']);
+});
+
+test('a paragraph that moved and was rewritten is shown where it was and where it is', () => {
+  // In place it cannot be both: rejecting would leave the old words sitting
+  // in the new position, which is not where they were.
+  bothWays(['One line', 'Two line', 'Three line', 'Four line'],
+           ['Four line rewritten', 'One line', 'Two line', 'Three line']);
+});
+
+test('two paragraphs that swapped over survive both answers', () => {
+  bothWays(['Alpha here', 'Beta there', 'Gamma everywhere'],
+           ['Beta there', 'Alpha here', 'Gamma everywhere']);
+});
+
+test('a removal keeps its place among the paragraphs that stayed', () => {
+  bothWays(['One line', 'Two line', 'Three line'], ['One line', 'Three line']);
+});
+
+test('a removal at the very end still comes back', () => {
+  bothWays(['One line', 'Two line'], ['One line']);
 });
