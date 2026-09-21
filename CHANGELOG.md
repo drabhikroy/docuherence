@@ -4,6 +4,74 @@ All notable changes to Docuherence are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.0] - 2026-09-21
+
+### Added
+
+- Arriving work marked in the document. When a collaborator's version arrives
+  without any conflict, their changes can be written into the working file as
+  native Word tracked changes attributed to them, to accept or reject in the
+  editor. Only the words that changed are marked, so a rewritten paragraph
+  appears once with the difference inside it. Accepting every mark gives the
+  new version and rejecting every mark gives the old one, including when
+  paragraphs were moved. A setting, Arriving work, chooses between marking and
+  applying the work unmarked; marking is the default.
+- A line under the document title saying who changed the document since it was
+  last read, leading to a view of each arriving version compared against the
+  one before it, headed by its author, newest first.
+- Comments in comparisons. A paragraph whose text is unchanged but which gained
+  or lost a comment is reported, with the comment's author and text.
+- A Compare button on the Versions tab, beside Map and List.
+
+### Changed
+
+- Conflicts are always written as tracked changes. The shaded marker fallback
+  is removed. A block that already carries unaccepted revisions has the new
+  revision layered over them rather than being refused, so a document can be
+  combined again before an earlier combine is settled.
+- Disagreements inside a paragraph are marked word by word, keeping the
+  formatting of each run, rather than as the whole paragraph struck out and
+  inserted again.
+- Work that descends directly from a copy's own history arrives as that copy
+  moving forward, rather than as a separate copy that has to be combined.
+- A version's number is its depth along its own line of descent, so every
+  machine shows the same number for the same version.
+- The header is two rows. The More dialog groups its actions under headings,
+  with Remove last in a group of its own.
+- A new document starts as a blank page, in a package holding the parts Word
+  itself writes.
+- A version recorded from a save in an editor names that editor, for example
+  Saved in LibreOffice.
+
+### Fixed
+
+- Word comments, footnotes, and endnotes travel with the paragraphs that refer
+  to them when work is combined, renumbered so they cannot collide. A comment
+  is identified by its author, date, and text rather than by its number, and a
+  comment added to an otherwise unchanged paragraph is carried across.
+- A combined file could refer to comments whose content was never copied,
+  which made the file invalid and showed comments with no author or text.
+- A new document could not be opened in LibreOffice without a repair prompt.
+- Paragraph shading was written ahead of the paragraph style, out of the order
+  the schema requires.
+- Bookmarks spanning several paragraphs, and other markup between paragraphs,
+  were dropped whenever a document was rebuilt.
+- Pasted paragraphs were joined into one, and Return opened an empty paragraph
+  below instead of splitting the paragraph at the caret.
+- The page did not update when a collaborator's work arrived until another
+  document was opened and this one reopened.
+- After a marked arrival, later arrivals no longer reached the working file,
+  because the marked file was taken for unsaved work.
+- A comparison of a version whose only change was a comment reported nothing.
+
+### Security
+
+- A bundle's document id and version fingerprints are checked before they are
+  used as folder and file names, so a bundle placed in the shared folder cannot
+  write outside the workspace.
+- Sharing requires a name to be set first. Two people without a name were
+  treated as one person and never received each other's work.
+
 ## [0.11.0] - 2026-09-10
 
 ### Added
