@@ -36,6 +36,32 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 
+// ---- Styles carried in markup -----------------------------------------------
+// The content security policy refuses style attributes written into markup,
+// since they are a way to inject presentation from outside the stylesheet,
+// but it allows styles set through script. So markup carries its per element
+// values, such as each person's color or a page's width, in a data-style
+// attribute, and they are applied here the moment the element reaches the
+// page. The observer runs before the browser next draws, so nothing appears
+// unstyled first.
+function applyCarriedStyles(root) {
+  const found = root.matches?.('[data-style]') ? [root] : [];
+  found.push(...(root.querySelectorAll?.('[data-style]') || []));
+  for (const el of found) {
+    for (const declaration of el.getAttribute('data-style').split(';')) {
+      const at = declaration.indexOf(':');
+      if (at === -1) continue;
+      el.style.setProperty(declaration.slice(0, at).trim(), declaration.slice(at + 1).trim());
+    }
+    el.removeAttribute('data-style');
+  }
+}
+new MutationObserver((records) => {
+  for (const r of records) {
+    for (const node of r.addedNodes) if (node.nodeType === 1) applyCarriedStyles(node);
+  }
+}).observe(document.documentElement, { childList: true, subtree: true });
+
 // A small stroke icon set rendered inline, so buttons carry a picture as well
 // as a word. One consistent weight, sized to sit beside 13px text.
 const ICONS = {
@@ -379,7 +405,7 @@ function renderSidebar() {
     for (const d of archived) html += docItem(d);
   }
   if (!docs.length) {
-    html = `<div class="group-label" style="padding-top:20px;">No documents yet</div>`;
+    html = `<div class="group-label" data-style="padding-top:20px;">No documents yet</div>`;
   }
   list.innerHTML = html;
 
@@ -435,7 +461,7 @@ function historyControls(det) {
       <button class="chip-btn ${state.copyFilter === 'all' ? 'on' : ''}" data-copy="all">All copies</button>
       ${branches.map(b => `
         <button class="chip-btn ${state.copyFilter === b ? 'on' : ''}" data-copy="${esc(b)}">
-          <span class="lane" style="background:${laneFor(b, det.branches)}"></span>${esc(displayBranch(b, author))}${b === det.head ? ' <span class="chip-note">viewing</span>' : ''}
+          <span class="lane" data-style="background:${laneFor(b, det.branches)}"></span>${esc(displayBranch(b, author))}${b === det.head ? ' <span class="chip-note">viewing</span>' : ''}
         </button>`).join('')}
     </div>`;
   return chips + toggle;
@@ -556,14 +582,14 @@ function docStatus(det) {
   // copy the word means nothing to the reader and the pill was pure noise.
   if (Object.keys(det.branches).length > 1) {
     parts.push(`<button class="branch-pill" id="branch-pill" title="See or switch between copies of this document">
-      <span class="lane" style="background:${laneFor(det.head, det.branches)}"></span>
+      <span class="lane" data-style="background:${laneFor(det.head, det.branches)}"></span>
       ${esc(displayBranch(det.head, state.settings.author))}
     </button>`);
   }
 
   for (const p of others) {
     parts.push(`<span class="livechip"><span class="pulse"></span>`
-      + `<span class="avatar small" style="--lane:${authorColor(p.author)}">${esc(initials(p.author))}</span>`
+      + `<span class="avatar small" data-style="--lane:${authorColor(p.author)}">${esc(initials(p.author))}</span>`
       + `${esc(p.author)} is editing now</span>`);
   }
 
@@ -695,15 +721,15 @@ function versionCard(c, det, { expanded = false, selMode = '', sel = '' } = {}) 
   const lane = laneFor(c.branch || det.head, det.branches);
   const foreign = (c.branch || det.head) !== det.head;
   return `<div class="layer${c.published ? ' published' : ''}${foreign ? ' foreign' : ''}${expanded ? ' expanded' : ''}${selMode}${sel}" role="listitem" data-commit="${c.id}" tabindex="0">
-    <div class="thread" style="--lane:${lane}"><span class="rail"></span><span class="knot"></span></div>
+    <div class="thread" data-style="--lane:${lane}"><span class="rail"></span><span class="knot"></span></div>
     <div class="layer-main">
       <div class="head">
-        <span class="avatar" style="--lane:${authorColor(c.author)}">${esc(initials(c.author))}</span>
+        <span class="avatar" data-style="--lane:${authorColor(c.author)}">${esc(initials(c.author))}</span>
         <span class="vlabel">${esc(prettyLabel(c))}</span>
         ${c.name ? `<span class="vname">${esc(c.name)}</span>` : ''}
         ${c.id === headId ? '<span class="badge">Current</span>' : ''}
         ${(c.parents || []).length > 1 ? '<span class="badge">Combined</span>' : ''}
-        ${foreign ? `<span class="copychip"><span class="lane" style="background:${lane}"></span>${esc(displayBranch(c.branch, author))}</span>` : ''}
+        ${foreign ? `<span class="copychip"><span class="lane" data-style="background:${lane}"></span>${esc(displayBranch(c.branch, author))}</span>` : ''}
         <span class="when" title="${esc(stamp(c.ts))}">${esc(stamp(c.ts))} <span class="ago">(${relTime(c.ts)})</span></span>
       </div>
       ${c.message ? `<div class="msg">${esc(c.message)}</div>` : ''}
@@ -856,7 +882,7 @@ function renderDocument() {
       <button class="btn small primary" id="canvas-save" ${dirty && !state.saving ? '' : 'disabled'}>${state.saving ? 'Saving...' : 'Save as a version'}</button>
     </div>
     <div class="canvas-wrap">
-      <div class="page" style="--page-w:${m.width}in;--page-ml:${m.left}in;--page-mr:${m.right}in">
+      <div class="page" data-style="--page-w:${m.width}in;--page-ml:${m.left}in;--page-mr:${m.right}in">
         ${sheet}
       </div>
     </div>`;
@@ -1060,7 +1086,7 @@ function diffRows(r) {
       // Show each added comment's author and text, not only that a comment
       // was added.
       const said = (row.comments || []).map(c => `<div class="saidrow">
-          <span class="avatar small" style="--lane:${authorColor(c.author)}">${esc(initials(c.author))}</span>
+          <span class="avatar small" data-style="--lane:${authorColor(c.author)}">${esc(initials(c.author))}</span>
           <b>${esc(c.author || 'Someone')}</b>
           <span>${esc(c.text)}</span>
         </div>`).join('');
@@ -1075,7 +1101,7 @@ function diffRows(r) {
     ).join('');
     const moved = row.relocated ? ' (also moved)' : '';
     const media = row.mediaOnly ? ': picture or embedded object changed' : '';
-    return `<div class="diffrow"><span class="tag" style="color:var(--faint)">Edited${moved}${media}</span>${inner}</div>`;
+    return `<div class="diffrow"><span class="tag" data-style="color:var(--faint)">Edited${moved}${media}</span>${inner}</div>`;
   }).join('');
 }
 
@@ -1108,7 +1134,7 @@ function renderCompare(det) {
       const changed = result.rows.some(x => x.type !== 'same');
       return `<div class="diffstep">
         <div class="diffstep-head">
-          <span class="avatar small" style="--lane:${authorColor(commit.author)}">${esc(initials(commit.author))}</span>
+          <span class="avatar small" data-style="--lane:${authorColor(commit.author)}">${esc(initials(commit.author))}</span>
           <b>${mine ? 'You' : esc(commit.author || 'Someone')}</b>
           <span class="ago">${esc(prettyLabel(commit))}, ${esc(relTime(commit.ts))}</span>
         </div>
@@ -1120,7 +1146,7 @@ function renderCompare(det) {
       <div class="compare-hint">
         Everything that changed since you last read this, ${steps.length === 1
           ? 'in one version' : `across ${steps.length} versions`}
-        <span class="spacer" style="flex:1"></span>
+        <span class="spacer" data-style="flex:1"></span>
         <button class="btn small" id="close-compare">Back to history</button>
       </div>
       ${sections}
@@ -1132,7 +1158,7 @@ function renderCompare(det) {
   return `
     <div class="compare-hint">
       Comparing <b>&nbsp;${esc(prettyLabel(byId[oldId]))}&nbsp;</b> with <b>&nbsp;${esc(prettyLabel(byId[newId]))}&nbsp;</b>
-      <span class="spacer" style="flex:1"></span>
+      <span class="spacer" data-style="flex:1"></span>
       <button class="btn small" id="close-compare">Back to history</button>
     </div>
     ${diffStats(r)}
@@ -1150,11 +1176,11 @@ function renderTasks(extras) {
       <input type="checkbox" ${t.done ? 'checked' : ''} data-task="${t.id}" aria-label="Mark task done" />
       <span class="txt">${esc(t.text)}</span>
       <span class="meta">${t.assignee ? esc(t.assignee) : ''}${t.due ? ' · due ' + esc(t.due) : ''}</span>
-    </div>`).join('') || '<p style="color:var(--faint)">No tasks yet. Add the first one below.</p>';
+    </div>`).join('') || '<p data-style="color:var(--faint)">No tasks yet. Add the first one below.</p>';
   return `${list}
     <div class="composer">
       <input id="task-text" type="text" placeholder="What needs doing?" aria-label="New task" />
-      <input id="task-who" type="text" placeholder="Assignee" style="max-width:130px" aria-label="Assignee" />
+      <input id="task-who" type="text" placeholder="Assignee" data-style="max-width:130px" aria-label="Assignee" />
       <button class="btn primary" id="task-add">Add task</button>
     </div>`;
 }
@@ -1165,10 +1191,10 @@ function renderDiscussion(det, extras) {
   const byId = Object.fromEntries(det.commits.map(c => [c.id, c]));
   const list = [...extras.discussions].sort((a, b) => b.ts - a.ts).map(c => `
     <div class="comment">
-      <span class="avatar" style="--lane:${authorColor(c.author)}">${esc(initials(c.author))}</span><span class="who">${esc(c.author)}</span><span class="when">${relTime(c.ts)}</span>
+      <span class="avatar" data-style="--lane:${authorColor(c.author)}">${esc(initials(c.author))}</span><span class="who">${esc(c.author)}</span><span class="when">${relTime(c.ts)}</span>
       ${c.versionId && byId[c.versionId] ? `<span class="on">on ${esc(byId[c.versionId].label)}</span>` : ''}
       <div>${esc(c.text)}</div>
-    </div>`).join('') || '<p style="color:var(--faint)">No discussion yet. Notes here stay with the document and travel along when you share it.</p>';
+    </div>`).join('') || '<p data-style="color:var(--faint)">No discussion yet. Notes here stay with the document and travel along when you share it.</p>';
   return `${list}
     <div class="composer">
       <textarea id="comment-text" rows="2" placeholder="Write a note for collaborators" aria-label="New comment"></textarea>
@@ -1263,7 +1289,7 @@ function branchSwitchModal(det) {
     <div class="choice">
       ${Object.keys(det.branches).map(b => `
         <button class="btn" data-switch="${esc(b)}" aria-pressed="${b === det.head}">
-          <span class="lane" style="width:8px;height:8px;border-radius:50%;background:${laneFor(b, det.branches)}"></span>${esc(displayBranch(b, state.settings.author))}
+          <span class="lane" data-style="width:8px;height:8px;border-radius:50%;background:${laneFor(b, det.branches)}"></span>${esc(displayBranch(b, state.settings.author))}
         </button>`).join('')}
     </div>
     <div class="row"><button class="btn" data-close>Close</button></div>`);
@@ -1427,13 +1453,13 @@ function settingsModal() {
       <span>Text that was <ins>added</ins> and <del>removed</del>.</span>
       <span class="sample-lanes">Copies: <i class="dot-a"></i><i class="dot-b"></i><i class="dot-c"></i></span>
     </div>
-    <p class="lead" style="margin-top:6px">Choices apply the moment you click them, as a preview. Added and removed text always carry underline and strikethrough as well, so meaning never depends on color.</p>
+    <p class="lead" data-style="margin-top:6px">Choices apply the moment you click them, as a preview. Added and removed text always carry underline and strikethrough as well, so meaning never depends on color.</p>
     <label>Open documents with</label>
     <div class="choice" id="s-editor">
       <button class="btn" data-v="" aria-pressed="${!s.editor}">System default</button>
       ${(state.editors || []).map(e => `<button class="btn" data-v="${esc(e.id)}" aria-pressed="${s.editor === e.id}">${esc(e.name)}</button>`).join('')}
     </div>
-    <p class="lead" style="margin-top:6px">${(state.editors || []).length ? 'Any of these saves .docx files in place, which is what makes automatic versions possible.' : 'No compatible editors were found beyond the system default. Microsoft Word, LibreOffice, OnlyOffice, and WPS Office all work.'}</p>
+    <p class="lead" data-style="margin-top:6px">${(state.editors || []).length ? 'Any of these saves .docx files in place, which is what makes automatic versions possible.' : 'No compatible editors were found beyond the system default. Microsoft Word, LibreOffice, OnlyOffice, and WPS Office all work.'}</p>
     <label>Walkthrough</label>
     <div class="choice"><button class="btn" id="s-tour">Show the walkthrough</button></div>
     <label>Arriving work</label>
@@ -1441,13 +1467,13 @@ function settingsModal() {
       <button class="btn" data-v="on" aria-pressed="${s.markArrivals !== false}">Mark it in the document</button>
       <button class="btn" data-v="off" aria-pressed="${s.markArrivals === false}">Apply it quietly</button>
     </div>
-    <p class="lead" style="margin-top:6px">Marked, a colleague\u2019s changes arrive struck through and underlined under their name, and you accept or reject each one in your editor, as with any tracked change. Quietly, the document reads as they left it, and the line under the title still tells you who changed what. Either way nothing is lost.</p>
+    <p class="lead" data-style="margin-top:6px">Marked, a colleague\u2019s changes arrive struck through and underlined under their name, and you accept or reject each one in your editor, as with any tracked change. Quietly, the document reads as they left it, and the line under the title still tells you who changed what. Either way nothing is lost.</p>
     <label>Collaboration folder</label>
     <div class="choice">
       <button class="btn" id="s-sync">${state.config.syncFolder ? 'Change folder' : 'Choose a shared folder'}</button>
       ${state.config.syncFolder ? '<button class="btn" id="s-sync-off">Turn off</button>' : ''}
     </div>
-    <p class="lead" style="margin-top:6px">${state.config.syncFolder ? esc(state.config.syncFolder) : 'Point every machine at one folder (a network drive, iCloud, or a USB stick) and Docuherence exchanges versions through it automatically. No server, no account, any number of collaborators.'}</p>
+    <p class="lead" data-style="margin-top:6px">${state.config.syncFolder ? esc(state.config.syncFolder) : 'Point every machine at one folder (a network drive, iCloud, or a USB stick) and Docuherence exchanges versions through it automatically. No server, no account, any number of collaborators.'}</p>
     <div class="row">
       <button class="btn" data-close>Cancel</button>
       <button class="btn primary" id="s-save">Save settings</button>
@@ -1610,7 +1636,7 @@ function guideModal(id, step = 0, view = 'slides') {
         ${g.steps.map((_, i) => `<button class="dot ${i === step ? 'on' : ''}" data-dot="${i}" aria-label="Step ${i + 1}"></button>`).join('')}
       </div>
       <div class="row tour-row">
-        <span class="spacer" style="flex:1"></span>
+        <span class="spacer" data-style="flex:1"></span>
         ${step > 0 ? '<button class="btn" id="g-prev">Back</button>' : ''}
         ${last ? '<button class="btn primary" data-close>Done</button>' : '<button class="btn primary" id="g-next">Next</button>'}
       </div>
@@ -1712,7 +1738,7 @@ function renderTour() {
       </div>
       <div class="row tour-row">
         <button class="btn quiet" id="tour-skip">Skip</button>
-        <span class="spacer" style="flex:1"></span>
+        <span class="spacer" data-style="flex:1"></span>
         ${tourStep > 0 ? '<button class="btn" id="tour-back">Back</button>' : ''}
         ${last
           ? `<button class="btn" id="tour-demo">${icon('sample')}Open the sample</button>

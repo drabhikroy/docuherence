@@ -6,6 +6,15 @@ All notable changes to Docuherence are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Styles set on individual elements were never applied in the application
+  window, because the content security policy refuses style attributes written
+  into markup. Each person's color on copy buttons and initials was missing,
+  and so were each document's own page width and margins. They are now applied
+  through script, which the policy permits, and a test holds the interface to
+  that.
+
 ### Security
 
 - Every permission request a page can make, such as camera, microphone,

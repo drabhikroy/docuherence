@@ -570,6 +570,30 @@ test('the brand carries the new name and tagline', async () => {
   assert.ok(brand.querySelector('svg.mark'), 'the branch and merge mark sits beside the name');
 });
 
+test('per element styles reach the page even though markup may not carry them', async () => {
+  // The content security policy refuses style attributes in markup, and this
+  // test browser does not enforce it, so a blocked style would pass every
+  // other test while the real window ignored it. Values travel as data and
+  // are applied through script; this checks they arrive.
+  const { window } = await boot();
+  const doc = window.document;
+  doc.querySelector('.docitem').click();
+  await new Promise(r => setTimeout(r, 30));
+  const page = doc.querySelector('.page');
+  assert.match(page.style.getPropertyValue('--page-w'), /in$/, 'the page takes its width from the document');
+  assert.equal(doc.querySelectorAll('[data-style]').length, 0, 'nothing is left waiting to be applied');
+});
+
+test('the interface never writes a style attribute the policy would refuse', () => {
+  // A style written into markup renders here and silently does nothing in the
+  // real window, so it has to be caught by reading the source.
+  const lines = appJs.split('\n');
+  const offending = lines
+    .map((line, i) => [i + 1, line])
+    .filter(([, line]) => /\sstyle="/.test(line));
+  assert.deepEqual(offending, [], 'use data-style, which is applied through script');
+});
+
 test('the document opens as a page, with formatting shown and locked parts marked', async () => {
   const { window } = await boot();
   const doc = window.document;
