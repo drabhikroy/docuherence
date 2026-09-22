@@ -13,6 +13,6 @@
 ## Design and accessibility
 
 - A new icon.
-- Colors were reworked so text, markers and each person's colour stay legible in both light and dark themes.
+- Colors were reworked so text, markers and each person's color stay legible in both light and dark themes.
 - Every control can be reached from the keyboard with a visible focus ring, controls shown only as an icon carry a spoken label, and animation stops when your Mac is set to reduce motion.
 - The opening screen shows the version and the license.
