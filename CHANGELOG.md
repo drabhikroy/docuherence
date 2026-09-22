@@ -6,8 +6,45 @@ All notable changes to Docuherence are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-09-22
+
+### Added
+
+- Windows and Linux builds, offered as a courtesy alongside the Mac builds.
+  Windows receives a zip holding Docuherence.exe, and Linux a tarball that
+  keeps the permissions the program and its sandbox helper need. Neither is
+  code signed. Both are built by a workflow on GitHub's own Windows and Linux
+  machines, which runs the full suite there first and then attaches the builds
+  to the release named when it is started.
+- A Windows icon, and on Linux the application icon on the window and in the
+  taskbar, where Electron's own picture showed before.
+- Windows groups the application's taskbar buttons under Docuherence rather
+  than under Electron.
+
+### Changed
+
+- The suite runs on Linux and on Windows for every push, under Node 22.
+- Packaging is assembled by a Node script instead of Unix shell commands, so
+  the same step works on every system.
+- Line endings are held to LF in every checkout, since several tests compare
+  files byte for byte.
+- README and CONTRIBUTING: requirements, installation, and the data folder
+  for each system; the unsigned Windows prompt and the one time Linux sandbox
+  step; the four pack scripts; Node 22 for running from source.
+- Workflow actions moved to their current releases, which run on Node 24.
+
 ### Fixed
 
+- Copies of source files left behind while editing were included in every
+  built application, because packaging copied the source folder whole. They
+  are now left out, and the copies are no longer kept in the repository.
+- On Windows, recording a version could fail when a virus scanner or the
+  search indexer briefly held the history file. The write now waits a moment
+  and tries again.
+- Three tests judged XML by passing a file path into Python source, where the
+  backslashes of a Windows path would be read as escape sequences, and the
+  comment density check recognized the test folder only by forward slashes.
+  Both now work on Windows.
 - Styles set on individual elements were never applied in the application
   window, because the content security policy refuses style attributes written
   into markup. Each person's color on copy buttons and initials was missing,

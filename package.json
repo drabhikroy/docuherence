@@ -1,6 +1,6 @@
 {
   "name": "docuherence",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "Local, private version control and collaboration for Word documents",
   "main": "main.js",
   "type": "module",
@@ -8,10 +8,10 @@
     "start": "electron .",
     "test": "node --test test/*.test.js && npm run test:main",
     "stage": "node scripts/stage.mjs",
-    "pack:mac-arm64": "npm run stage && electron-packager build/app Docuherence --platform=darwin --arch=arm64 --app-version=0.13.0 --icon=build/docuherence.icns --app-bundle-id=com.abhikroy.docu --out=dist --overwrite",
-    "pack:mac-x64": "npm run stage && electron-packager build/app Docuherence --platform=darwin --arch=x64 --app-version=0.13.0 --icon=build/docuherence.icns --app-bundle-id=com.abhikroy.docu --out=dist --overwrite",
-    "pack:win-x64": "npm run stage && electron-packager build/app Docuherence --app-version=0.13.0 --out=dist --overwrite --platform=win32 --arch=x64 --icon=build/docuherence.ico --win32metadata.CompanyName=\"Abhik Roy\" --win32metadata.ProductName=Docuherence --win32metadata.FileDescription=Docuherence --app-copyright=\"Copyright Abhik Roy\"",
-    "pack:linux-x64": "npm run stage && electron-packager build/app Docuherence --app-version=0.13.0 --out=dist --overwrite --platform=linux --arch=x64",
+    "pack:mac-arm64": "npm run stage && electron-packager build/app Docuherence --platform=darwin --arch=arm64 --app-version=0.14.0 --icon=build/docuherence.icns --app-bundle-id=com.abhikroy.docu --out=dist --overwrite",
+    "pack:mac-x64": "npm run stage && electron-packager build/app Docuherence --platform=darwin --arch=x64 --app-version=0.14.0 --icon=build/docuherence.icns --app-bundle-id=com.abhikroy.docu --out=dist --overwrite",
+    "pack:win-x64": "npm run stage && electron-packager build/app Docuherence --app-version=0.14.0 --out=dist --overwrite --platform=win32 --arch=x64 --icon=build/docuherence.ico --win32metadata.CompanyName=\"Abhik Roy\" --win32metadata.ProductName=Docuherence --win32metadata.FileDescription=Docuherence --app-copyright=\"Copyright Abhik Roy\"",
+    "pack:linux-x64": "npm run stage && electron-packager build/app Docuherence --app-version=0.14.0 --out=dist --overwrite --platform=linux --arch=x64",
     "standards": "node --test test/writing.test.js test/palette.test.js test/metrics.test.js test/accessibility.test.js test/icon.test.js test/contract.test.js test/version.test.js",
     "test:main": "node --experimental-test-module-mocks --test test/main-process/*.test.js"
   },
