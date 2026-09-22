@@ -1,5 +1,3 @@
-<img src="build/icon/mark-transparent.svg" width="44" alt="">
-
 # Docuherence
 
 [![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue)](LICENSE)
