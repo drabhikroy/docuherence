@@ -1,7 +1,7 @@
 # Docuherence
 
 [![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-macOS-lightgrey)](#requirements)
+[![Platform](https://img.shields.io/badge/platform-macOS-lightgray)](#requirements)
 ![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-arm64-black?logo=apple&logoColor=white)
 ![Intel](https://img.shields.io/badge/Intel-x86__64-black?logo=apple&logoColor=white)
 [![Release](https://img.shields.io/github/v/release/drabhikroy/docuherence)](https://github.com/drabhikroy/docuherence/releases/latest)

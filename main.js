@@ -13,6 +13,9 @@ import { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme } from 'electro
 import * as electronApi from 'electron';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
+// Reached through the whole module, like Menu below, so a test harness that
+// provides only execFile still loads this file.
+import * as childProcess from 'node:child_process';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Workspace } from './src/engine/repo.js';
@@ -87,7 +90,7 @@ function hasUnsavedWork(docId) {
     const onDisk = sha256(fs.readFileSync(p));
     // The file is unchanged if it matches either the recorded version or the
     // marked copy written when a colleague's work arrived. The marked copy
-    // must be recognised here too: otherwise it looks like unsaved typing,
+    // must be recognized here too: otherwise it looks like unsaved typing,
     // and later arrivals would refuse to update the file.
     return onDisk !== recorded.blob && onDisk !== wm?.marked;
   } catch {
@@ -111,10 +114,10 @@ function headCommitId(docId) {
 // Importing a bundle moved the branch forward but left the file on disk alone,
 // so the new work showed in the timeline while the document a person actually
 // opened was still the old one. The only way forward was to press a button
-// labelled Restore this, which describes nothing the person is doing.
+// labeled Restore this, which describes nothing the person is doing.
 //
 // Anything unrecorded is recorded before the pull rather than after. Recording
-// afterwards would write the person's older content as a child of the work that
+// afterward would write the person's older content as a child of the work that
 // just arrived, which loses the arriving work in everything but name.
 function pullAndCatchUp() {
   if (!workspace) return { got: [], caughtUp: [] };
@@ -182,28 +185,78 @@ function pushSafely(docId) {
 // than writing in place, so the engine watcher re-attaches after each
 // replacement and debounces the burst of events a single save produces.
 
-// Word compatible editors on macOS that save .docx in place, which the
-// version watcher depends on. Pages is deliberately absent: it converts
-// documents to its own format on save instead of writing the .docx back.
+// Word compatible editors that save .docx in place, which the version
+// watcher depends on. Pages is deliberately absent: it converts documents to
+// its own format on save instead of writing the .docx back.
+//
+// Each platform names editors differently: on macOS an application bundle in
+// an Applications folder, on Windows a program under one of the install
+// folders, and on Linux a command found on the PATH. Word has no Linux
+// version, and WPS installs per user on Windows under a folder that changes
+// with each release, so neither is looked for there; the system default
+// still opens documents in either.
 const EDITOR_CANDIDATES = [
-  { id: 'word', name: 'Microsoft Word', apps: ['Microsoft Word.app'] },
-  { id: 'libreoffice', name: 'LibreOffice', apps: ['LibreOffice.app'] },
-  { id: 'onlyoffice', name: 'OnlyOffice', apps: ['ONLYOFFICE.app', 'OnlyOffice.app'] },
-  { id: 'wps', name: 'WPS Office', apps: ['wpsoffice.app', 'WPS Office.app'] },
+  { id: 'word', name: 'Microsoft Word',
+    darwin: ['Microsoft Word.app'],
+    win32: ['Microsoft Office\\root\\Office16\\WINWORD.EXE', 'Microsoft Office\\Office16\\WINWORD.EXE'],
+    linux: [] },
+  { id: 'libreoffice', name: 'LibreOffice',
+    darwin: ['LibreOffice.app'],
+    win32: ['LibreOffice\\program\\soffice.exe'],
+    linux: ['libreoffice', 'soffice'] },
+  { id: 'onlyoffice', name: 'OnlyOffice',
+    darwin: ['ONLYOFFICE.app', 'OnlyOffice.app'],
+    win32: ['ONLYOFFICE\\DesktopEditors\\DesktopEditors.exe'],
+    linux: ['onlyoffice-desktopeditors', 'desktopeditors'] },
+  { id: 'wps', name: 'WPS Office',
+    darwin: ['wpsoffice.app', 'WPS Office.app'],
+    win32: [],
+    linux: ['wps'] },
 ];
+
+// The folders an editor may be installed under on this platform, or, on
+// Linux, the folders on the PATH.
+function editorRoots() {
+  if (process.platform === 'darwin') {
+    return ['/Applications', path.join(app.getPath('home'), 'Applications')];
+  }
+  if (process.platform === 'win32') {
+    return [process.env.ProgramFiles, process.env['ProgramFiles(x86)'],
+      process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs')].filter(Boolean);
+  }
+  return (process.env.PATH || '').split(path.delimiter).filter(Boolean);
+}
 
 // Looks in the usual application folders for each candidate and reports
 // what is actually installed, so Settings only offers real choices.
 function detectEditors() {
-  const roots = ['/Applications', path.join(app.getPath('home'), 'Applications')];
+  const roots = editorRoots();
   const found = [];
   for (const cand of EDITOR_CANDIDATES) {
-    for (const a of cand.apps) {
+    for (const a of cand[process.platform] || []) {
       const hit = roots.map(r => path.join(r, a)).find(p => fs.existsSync(p));
       if (hit) { found.push({ id: cand.id, name: cand.name, path: hit }); break; }
     }
   }
   return found;
+}
+
+// Opens a file in a chosen editor, and in the system default if that fails.
+// macOS starts applications through open, which returns at once. Elsewhere
+// the editor is started directly and left running on its own, so this
+// process never waits on it or holds it open.
+function launchEditor(editorPath, file) {
+  if (process.platform === 'darwin') {
+    execFile('open', ['-a', editorPath, file], (err) => { if (err) shell.openPath(file); });
+    return;
+  }
+  try {
+    const child = childProcess.spawn(editorPath, [file], { detached: true, stdio: 'ignore' });
+    child.on('error', () => shell.openPath(file));
+    child.unref();
+  } catch {
+    shell.openPath(file);
+  }
 }
 
 // How long a working file may sit untouched before this person stops being
@@ -357,8 +410,40 @@ function sendMenu(action) {
 }
 
 function buildMenu() {
+  const mac = process.platform === 'darwin';
+  const help = {
+    role: 'help',
+    submenu: [
+      { label: 'Docuherence Help', click: sendMenu('help') },
+      { label: 'Show the Walkthrough', click: sendMenu('walkthrough') },
+      { type: 'separator' },
+      { label: 'License', click: sendMenu('license') },
+      // On Windows and Linux there is no application menu, so About and
+      // Latest Release live at the end of Help, where those systems keep them.
+      ...(mac ? [] : [
+        { label: 'Latest Release', click: () => shell.openExternal(LATEST_RELEASE) },
+        { type: 'separator' },
+        { role: 'about', label: 'About Docuherence' },
+      ]),
+    ],
+  };
+  const file = {
+    label: 'File',
+    submenu: [
+      { label: 'New Document', accelerator: 'CmdOrCtrl+N', click: sendMenu('new') },
+      { label: 'Add a Document\u2026', accelerator: 'CmdOrCtrl+O', click: sendMenu('add') },
+      { label: 'Receive a Document\u2026', click: sendMenu('receive') },
+      { type: 'separator' },
+      // Settings sits in File off the Mac, where there is no application menu.
+      ...(mac ? [] : [
+        { label: 'Settings\u2026', accelerator: 'Ctrl+,', click: sendMenu('settings') },
+        { type: 'separator' },
+      ]),
+      mac ? { role: 'close' } : { role: 'quit', label: process.platform === 'win32' ? 'Exit' : 'Quit' },
+    ],
+  };
   const template = [
-    {
+    ...(mac ? [{
       label: 'Docuherence',
       submenu: [
         { role: 'about', label: 'About Docuherence' },
@@ -372,17 +457,8 @@ function buildMenu() {
         { type: 'separator' },
         { role: 'quit' },
       ],
-    },
-    {
-      label: 'File',
-      submenu: [
-        { label: 'New Document', accelerator: 'CmdOrCtrl+N', click: sendMenu('new') },
-        { label: 'Add a Document\u2026', accelerator: 'CmdOrCtrl+O', click: sendMenu('add') },
-        { label: 'Receive a Document\u2026', click: sendMenu('receive') },
-        { type: 'separator' },
-        { role: 'close' },
-      ],
-    },
+    }] : []),
+    file,
     { role: 'editMenu' },
     {
       // No reload: reloading the page would throw away anything typed on it
@@ -395,15 +471,7 @@ function buildMenu() {
       ],
     },
     { role: 'windowMenu' },
-    {
-      role: 'help',
-      submenu: [
-        { label: 'Docuherence Help', click: sendMenu('help') },
-        { label: 'Show the Walkthrough', click: sendMenu('walkthrough') },
-        { type: 'separator' },
-        { label: 'License', click: sendMenu('license') },
-      ],
-    },
+    help,
   ];
   const { Menu } = electronApi;
   if (!Menu) return;
@@ -441,7 +509,9 @@ function createWindow() {
     height: 820,
     minWidth: 900,
     minHeight: 600,
-    titleBarStyle: 'hiddenInset',
+    // The inset title bar, with the window buttons over the sidebar, is a
+    // Mac convention. Windows and Linux keep their own title bar.
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' } : {}),
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#17181c' : '#f7f6f2',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -547,6 +617,7 @@ ipcMain.handle('state', () => ({
   watching: [...watchers.keys()],
   // The running version, so the interface never has to carry a copy of it.
   version: app.getVersion(),
+  platform: process.platform,
   // Collaborators' fresh heartbeats from the collaboration folder: who is
   // editing which document at this moment.
   activity: workspace ? readPresence(workspace) : [],
@@ -696,23 +767,16 @@ ipcMain.handle('doc:structure', (_e, docId, action, index, text, fingerprint) =>
 });
 
 ipcMain.handle('doc:open', (_e, docId, branch) => {
-  // Checking out here overwrote the working file with the last recorded
-  // version, which discarded a save made in an editor and not yet recorded.
-  // Nothing is recorded on the way out either: whatever is in the file is what
-  // the editor should open, saved or not.
+  // The working file is opened as it stands, without checking out or
+  // recording, since it may hold a save from the editor not yet recorded.
   const p = openForReading(docId, branch);
   startWatcher(docId);
   const chosen = loadSettings().editor;
   const installed = chosen && detectEditors().find(x => x.id === chosen);
-  if (installed) {
-    execFile('open', ['-a', installed.path, p], (err) => {
-      // A chosen editor that has been moved or removed failed in silence, and
-      // the person was left looking at a window that never opened.
-      if (err) shell.openPath(p);
-    });
-  } else {
-    shell.openPath(p);
-  }
+  // A chosen editor that has since been moved or removed falls back to the
+  // system default, so the person is never left waiting for a window.
+  if (installed) launchEditor(installed.path, p);
+  else shell.openPath(p);
   return p;
 });
 

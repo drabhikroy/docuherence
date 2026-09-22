@@ -30,6 +30,20 @@ export const CONTRACTIONS =
 
 export const DASHES = /[\u2014\u2013]/;
 
+// Spellings from outside American English. The project writes American
+// English throughout: color, behavior, recognize, labeled, toward. Listed as
+// whole words rather than by ending, since a rule such as "no -ise" would
+// also catch promise, otherwise, and precise.
+export const BRITISH = new RegExp('\\b(?:' + [
+  '(?:colour|behaviour|favour|honour|neighbour|labour|flavour|humour|harbour|armour|endeavour|rumour|vapour)\\w*',
+  '(?:recogni|organi|reali|normali|itali[c]i|summari|prioriti|apologi|emphasi|minimi|maximi|optimi|seriali|initiali|customi|finali|standardi|visuali|categori|characteri|memori|utili|authori|synchroni|saniti|locali|speciali|capitali|centrali|generali|symboli|tokeni)s(?:e|ed|es|ing|ation|ations|er|ers)',
+  'centre[sd]?', 'licence[sd]?', 'catalogue[sd]?', 'analys(?:e|ed|es|ing)',
+  'cancell(?:ed|ing)', 'travell(?:ed|ing|er|ers)', 'labell(?:ed|ing)', 'modell(?:ed|ing)',
+  'signall(?:ed|ing)', 'totall(?:ed|ing)', 'grey(?:s|ed|ish)?', 'lightgrey',
+  'whilst', 'amongst', 'programme[sd]?', 'judgement', 'fulfil', 'fulfilment', 'enrol', 'enrolment',
+  'artefacts?', 'defence', 'offence', 'towards', 'afterwards',
+].join('|') + ')\\b', 'i');
+
 // The floor for comment density in a logic file. Prose files carry their
 // explanation in the prose itself, and test names are already sentences, so
 // neither is measured.

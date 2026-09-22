@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  bannedPattern, CONTRACTIONS, DASHES, COMMENT_DENSITY_FLOOR,
+  bannedPattern, CONTRACTIONS, DASHES, BRITISH, COMMENT_DENSITY_FLOOR,
   PROPERTY_EXEMPTIONS, RENDERING_SENSE,
 } from '../standards/lexicon.mjs';
 
@@ -61,6 +61,11 @@ test('no em or en dashes anywhere', () => {
 test('no contractions in prose or interface copy', () => {
   const hits = findLines(CONTRACTIONS);
   assert.deepEqual(hits, [], `contractions found:\n${hits.join('\n')}`);
+});
+
+test('American English spelling throughout', () => {
+  const hits = findLines(BRITISH);
+  assert.deepEqual(hits, [], `spellings from outside American English:\n${hits.join('\n')}`);
 });
 
 test('no filler vocabulary', () => {

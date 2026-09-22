@@ -1,4 +1,4 @@
-// The interface has no test harness of its own, so its pure labelling
+// The interface has no test harness of its own, so its pure labeling
 // functions are extracted from the source and tested directly.
 import test from 'node:test';
 import assert from 'node:assert';

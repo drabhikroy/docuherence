@@ -44,14 +44,14 @@ function markChangedWords(ours, theirs, oursAuthor, theirsAuthor, nextId) {
 
 // A paragraph kept in this copy's form may carry comments the other side
 // added. Carry those comments across without replacing the paragraph, so this
-// side's formatting is kept. The transplanter recognises comments both sides
+// side's formatting is kept. The transplanter recognizes comments both sides
 // already share, so they are not duplicated.
 function withIncomingComments(item, tp) {
   if (!item.theirsXml) return item.xml;
   const mine = commentIdsIn(item.xml);
   if (!commentIdsIn(item.theirsXml).length) return item.xml;
   // Numbers are renumbered against this copy as the block comes across, and a
-  // note this copy already holds is recognised by what it says and keeps the
+  // note this copy already holds is recognized by what it says and keeps the
   // number it already has. So after this call, a number appearing on both
   // sides really is one note, and graftComments can drop it safely.
   const theirs = tp.remapBlock(item.theirsXml);

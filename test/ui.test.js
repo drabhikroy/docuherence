@@ -584,6 +584,27 @@ test('per element styles reach the page even though markup may not carry them', 
   assert.equal(doc.querySelectorAll('[data-style]').length, 0, 'nothing is left waiting to be applied');
 });
 
+test('on Windows and Linux the wording names the computer, and AirDrop is left out', async () => {
+  const { window } = await boot(fx => { fx.state.platform = 'win32'; });
+  const doc = window.document;
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(doc.documentElement.dataset.platform, 'win32', 'the page knows where it is running');
+  const home = doc.querySelector('main, .content, body').textContent;
+  assert.match(home, /this computer/, 'the privacy line names the computer');
+  assert.doesNotMatch(home, /this Mac/, 'and not the Mac');
+
+  doc.querySelector('#btn-help').click();
+  await new Promise(r => setTimeout(r, 10));
+  const help = doc.querySelector('#modal').textContent;
+  assert.doesNotMatch(help, /this Mac|AirDrop/, 'Help names neither');
+});
+
+test('on the Mac the wording is unchanged', async () => {
+  const { window } = await boot(fx => { fx.state.platform = 'darwin'; });
+  const home = window.document.body.textContent;
+  assert.match(home, /this Mac/);
+});
+
 test('the interface never writes a style attribute the policy would refuse', () => {
   // A style written into markup renders here and silently does nothing in the
   // real window, so it has to be caught by reading the source.

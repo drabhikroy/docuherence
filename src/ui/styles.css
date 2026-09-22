@@ -118,6 +118,16 @@ button { font: inherit; color: inherit; }
   -webkit-app-region: drag; z-index: 40;
 }
 
+/* On Windows and Linux the system draws its own title bar above the page, so
+   the strip that stands in for one on the Mac, and the room left beside it for
+   the Mac's window buttons, are not needed. */
+html[data-platform="win32"] .titlebar,
+html[data-platform="linux"] .titlebar { display: none; }
+html[data-platform="win32"] .sidebar,
+html[data-platform="linux"] .sidebar { padding-top: 16px; }
+html[data-platform="win32"] .content,
+html[data-platform="linux"] .content { padding-top: 16px; }
+
 /* The status line under a document's title. It reads as a sentence, so the
    parts sit on one baseline with the absolute time stepped back from the
    relative one. */
@@ -761,7 +771,7 @@ html[data-cv="monochromacy"] {
 .saidrow b { flex: none; }
 
 /* One person's changes in one version, headed by who made them. The heading
-   carries the author colour that the version map and the sidebar already use
+   carries the author color that the version map and the sidebar already use
    for that person, so the same name reads the same way everywhere. */
 .diffstep { margin-bottom: 20px; }
 .diffstep-head {

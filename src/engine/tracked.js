@@ -70,10 +70,10 @@ export function markChanges(baseBuffer, newBuffer, author) {
   // yields the old one.
   //
   // A paragraph marked in place satisfies both only if it keeps its position
-  // relative to its neighbours. Paragraphs that moved, including two that
+  // relative to its neighbors. Paragraphs that moved, including two that
   // swapped, must instead appear as a removal at the old position and an
   // insertion at the new one. The paragraphs kept in place are the longest
-  // run whose order is the same in both versions, which minimises how many
+  // run whose order is the same in both versions, which minimizes how many
   // have to be shown twice.
   //
   // The output follows the order of the new version. Each removed paragraph

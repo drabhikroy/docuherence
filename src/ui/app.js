@@ -272,6 +272,10 @@ async function refresh() {
   state.activity = s.activity || [];
   if (!state.editors) state.editors = await docuherence.listEditors().catch(() => []);
   if (!APP_VERSION) APP_VERSION = s.version || '';
+  if (s.platform && s.platform !== PLATFORM) {
+    PLATFORM = s.platform;
+    document.documentElement.dataset.platform = PLATFORM;
+  }
   if (state.selected && !state.documents.find(d => d.id === state.selected)) {
     state.selected = null;
     state.detail = null;
@@ -600,6 +604,22 @@ function docStatus(det) {
 // the main process. Writing it into the interface by hand is how a screen ends
 // up naming the release before last.
 let APP_VERSION = '';
+// The platform the application is running on, reported by the main process.
+// Until it arrives, the wording is the Mac's.
+let PLATFORM = 'darwin';
+
+// The wording names the Mac, where Docuherence began. On Windows and Linux the
+// same sentences name the computer instead, and AirDrop, which works only
+// between Apple devices, is left out with the list around it kept grammatical.
+function forThisMachine(text) {
+  if (PLATFORM === 'darwin') return text;
+  return String(text)
+    .replace(/\byour own Mac\b/g, 'your own computer')
+    .replace(/\bthis Mac\b/g, 'this computer')
+    .replace(/\byour Mac\b/g, 'your computer')
+    .replace(/AirDrop, email, or /g, 'email or ')
+    .replace(/AirDrop, /g, '');
+}
 
 // First run teaching happens in the empty state itself: three numbered
 // steps that mirror the three sidebar actions, so the screen that shows
@@ -614,7 +634,7 @@ function emptyState() {
     <h1>${started ? 'Choose a document to open' : 'Every version of your document, kept'}</h1>
     <p>${started
       ? 'Your documents are listed on the left. Choose one to read it, see its versions, or open it for editing.'
-      : 'Docuherence records a version each time you save your document.<br/>Nothing leaves this Mac unless you send it yourself.'}</p>
+      : forThisMachine('Docuherence records a version each time you save your document.<br/>Nothing leaves this Mac unless you send it yourself.')}</p>
     ${started ? '' : `<div class="steps">
       <div class="step"><span class="step-glyph">1</span><span><b>Add a document</b>, or start a new one, from the buttons on the left.</span></div>
       <div class="step"><span class="step-glyph">2</span><span><b>Write as usual.</b> Every save becomes a version you can name, compare, or bring back.</span></div>
@@ -626,7 +646,7 @@ function emptyState() {
     </div>
     <button class="btn quiet small" id="btn-tour">Watch the walkthrough again</button>
     <p class="colophon">
-      Docuherence ${esc(APP_VERSION)}. Everything stays on this Mac: no account, no server,
+      Docuherence ${esc(APP_VERSION)}. ${forThisMachine('Everything stays on this Mac')}: no account, no server,
       and no network code. Made by Abhik Roy and shared under the PolyForm
       Noncommercial License 1.0.0.
     </p>
@@ -754,7 +774,7 @@ function fitLabel(s, max = 20) {
 function renderMap(det) {
   const author = state.settings.author;
   const commits = [...det.commits].sort((x, y) => x.ts - y.ts);
-  // Only copies that actually hold a version get a lane. An empty labelled row
+  // Only copies that actually hold a version get a lane. An empty labeled row
   // looks like a chart that failed to draw.
   const inUse = new Set(commits.map(c => c.branch || det.head));
   const lanes = [det.head, ...Object.keys(det.branches)
@@ -930,8 +950,8 @@ function renderBlock(b, prev, next) {
     ? b.runs.map(r => {
         const inner = esc(r.text) || '';
         const wrapped = r.bold ? `<b>${inner}</b>` : inner;
-        const italicised = r.italic ? `<i>${wrapped}</i>` : wrapped;
-        return r.underline ? `<u>${italicised}</u>` : italicised;
+        const italicized = r.italic ? `<i>${wrapped}</i>` : wrapped;
+        return r.underline ? `<u>${italicized}</u>` : italicized;
       }).join('')
     : esc(text);
 
@@ -1437,7 +1457,7 @@ function settingsModal() {
   const s = state.settings;
   openModal(`
     <h2>Settings</h2>
-    <p class="lead">Everything here stays on this Mac.</p>
+    <p class="lead">${forThisMachine('Everything here stays on this Mac.')}</p>
     <label for="s-name">Your name on versions</label>
     <input type="text" id="s-name" value="${esc(s.author)}" placeholder="e.g. Jerry Garcia" />
     <label>Appearance</label>
@@ -1612,7 +1632,7 @@ function guideModal(id, step = 0, view = 'slides') {
         <h2>${esc(g.title)}</h2>
         <p class="lead">${esc(g.lead)}</p>
         <ol class="guide-steps">
-          ${g.steps.map(s => `<li><div class="g-do">${s.t}</div><div class="g-see">${s.e}</div></li>`).join('')}
+          ${g.steps.map(s => `<li><div class="g-do">${forThisMachine(s.t)}</div><div class="g-see">${forThisMachine(s.e)}</div></li>`).join('')}
         </ol>
         <div class="row"><button class="btn primary" data-close>Done</button></div>
       </div>`);
@@ -1630,8 +1650,8 @@ function guideModal(id, step = 0, view = 'slides') {
       </div>
       <div class="tour-art art-${s.art}" aria-hidden="true">${tourArt(s.art)}</div>
       <div class="g-count">Step ${step + 1} of ${g.steps.length}</div>
-      <div class="g-do g-do-slide">${s.t}</div>
-      <div class="g-see g-see-slide">${s.e}</div>
+      <div class="g-do g-do-slide">${forThisMachine(s.t)}</div>
+      <div class="g-see g-see-slide">${forThisMachine(s.e)}</div>
       <div class="tour-dots" role="tablist" aria-label="Guide progress">
         ${g.steps.map((_, i) => `<button class="dot ${i === step ? 'on' : ''}" data-dot="${i}" aria-label="Step ${i + 1}"></button>`).join('')}
       </div>
@@ -1653,7 +1673,7 @@ function helpModal() {
   openModal(`
     <h2>Help</h2>
     <div class="help">
-      <div class="privacy"><b>Privacy, first.</b> Docuherence runs entirely on this Mac. It has no server, no account, and no network code. Your documents and their history live in a folder you own, and the only thing that ever leaves is a document file you send yourself.</div>
+      <div class="privacy"><b>Privacy, first.</b> Docuherence runs entirely on ${forThisMachine('this Mac')}. It has no server, no account, and no network code. Your documents and their history live in a folder you own, and the only thing that ever leaves is a document file you send yourself.</div>
 
       <h3>Step by step guides</h3>
       <div class="guide-cards">
@@ -1731,8 +1751,8 @@ function renderTour() {
   openModal(`
     <div class="tour">
       <div class="tour-art art-${s.art}" aria-hidden="true">${tourArt(s.art)}</div>
-      <h3>${s.h}</h3>
-      <p class="tour-p">${s.p}</p>
+      <h3>${forThisMachine(s.h)}</h3>
+      <p class="tour-p">${forThisMachine(s.p)}</p>
       <div class="tour-dots" role="tablist" aria-label="Walkthrough progress">
         ${TOUR.map((_, i) => `<button class="dot ${i === tourStep ? 'on' : ''}" data-dot="${i}" aria-label="Step ${i + 1}"></button>`).join('')}
       </div>
@@ -1764,7 +1784,7 @@ function renderTour() {
 }
 
 // Marks the walkthrough as seen so it greets a person exactly once; it stays
-// one click away in Settings afterwards.
+// one click away in Settings afterward.
 async function finishTour() {
   if (state.settings && !state.settings.tourSeen) {
     state.settings = await docuherence.setSettings({ ...state.settings, tourSeen: true });
@@ -1914,7 +1934,7 @@ document.addEventListener('input', e => {
   updateCanvasBar();
 });
 
-// Splits pasted text into lines, normalising Windows and old Mac line endings
+// Splits pasted text into lines, normalizing Windows and old Mac line endings
 // so carriage returns do not end up in the saved file.
 function pastedLines(raw) {
   return raw.replace(/\r\n?/g, '\n').split('\n');
@@ -2193,7 +2213,7 @@ $('#main').addEventListener('click', async e => {
   }
   if (t.closest('#a-share')) {
     const p = await docuherence.exportBundle(state.selected, det.meta.title);
-    if (p) { toast('Document file saved; send it by AirDrop, email, or any way you like'); docuherence.reveal(p); }
+    if (p) { toast(forThisMachine('Document file saved; send it by AirDrop, email, or any way you like')); docuherence.reveal(p); }
     return;
   }
   if (t.closest('#a-more')) { moreModal(det); return; }
@@ -2404,7 +2424,7 @@ docuherence.onBundlesArrived(async arrived => {
 });
 
 // The walkthrough greets a person exactly once, on their first run, and
-// afterwards waits quietly in Settings and on the empty screen.
+// afterward waits quietly in Settings and on the empty screen.
 refresh().then(() => {
   if (state.settings && !state.settings.tourSeen) openTour();
 });

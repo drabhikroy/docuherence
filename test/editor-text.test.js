@@ -2,7 +2,7 @@
 // The page is a contenteditable surface, so typed text has to be read back
 // out of the browser's markup before it is written to the document. The
 // failures here are hard to spot: every word survives, but line boundaries
-// are lost and neighbouring words are joined.
+// are lost and neighboring words are joined.
 //
 // Following ui-labels.test.js, the pure functions are lifted out of the
 // interface source and exercised directly, since the interface itself has no

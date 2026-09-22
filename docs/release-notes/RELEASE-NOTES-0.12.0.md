@@ -31,7 +31,7 @@ This release changes how collaborators see each other's work, and fixes several 
 - Accepting every tracked change now gives the new version in the correct paragraph order, including when paragraphs were moved.
 - A bundle in the shared folder can no longer write files outside the Docuherence workspace.
 - Sharing asks for your name before it starts, since two people without names could not see each other's work.
-- Saves are labelled with the editor you use, such as Saved in LibreOffice.
+- Saves are labeled with the editor you use, such as Saved in LibreOffice.
 
 ## Known limitation
 
