@@ -16,3 +16,8 @@ dist/
 # Logs and local scratch
 *.log
 npm-debug.log*
+
+# Copies left behind while editing, and Python bytecode
+*.backup
+*.backup[0-9]
+__pycache__/

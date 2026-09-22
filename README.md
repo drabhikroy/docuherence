@@ -1,14 +1,14 @@
 # Docuherence
 
 [![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-macOS-lightgray)](#requirements)
+[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgray)](#requirements)
 ![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-arm64-black?logo=apple&logoColor=white)
 ![Intel](https://img.shields.io/badge/Intel-x86__64-black?logo=apple&logoColor=white)
 [![Release](https://img.shields.io/github/v/release/drabhikroy/docuherence)](https://github.com/drabhikroy/docuherence/releases/latest)
 
 **Branch freely. Merge with coherence.**
 
-Version history and collaboration for Word documents, kept entirely on your own Mac. Write in Word as you always have; every save becomes a version you can read, compare, name, or bring back. When two people work on the same document, both sets of work survive, and folding them together produces one document with the disagreements marked as ordinary tracked changes.
+Version history and collaboration for Word documents, kept entirely on your own computer. Write in Word as you always have; every save becomes a version you can read, compare, name, or bring back. When two people work on the same document, both sets of work survive, and folding them together produces one document with the disagreements marked as ordinary tracked changes.
 
 Hosted services such as Simul Docs do this on their servers. Docuherence does it on your machine. There is no account, no server, and no network code anywhere in the application. Your documents and their entire history live in a folder you own.
 
@@ -32,7 +32,7 @@ Hosted services such as Simul Docs do this on their servers. Docuherence does it
 
 **Collaborates two ways, both without a server.**
 
-1. *One file.* Press Share and the document with its whole history becomes a single .docu file. Send it by AirDrop, email, or a USB stick. The recipient presses Receive a document, works normally, and sends it back the same way. Their versions arrive under their own name.
+1. *One file.* Press Share and the document with its whole history becomes a single .docu file. Send it by email, a USB stick, or, between Macs, AirDrop. The recipient presses Receive a document, works normally, and sends it back the same way. Their versions arrive under their own name.
 2. *A shared folder.* Point every machine at one common folder, such as a network drive or a folder some service already syncs. Copies travel by themselves about twice a minute.
 
 There is no ceiling on collaborators, and attribution survives relaying: work by Carlos that reaches you by way of Priya still arrives under Carlos.
@@ -47,15 +47,19 @@ There is no ceiling on collaborators, and attribution survives relaying: work by
 
 ## What it does not do
 
-- macOS only for now. The engine is plain Node with a single dependency and nothing platform bound, so Windows and Linux are a packaging exercise rather than a rewrite.
+- The Windows and Linux builds are provided as a courtesy. They are not code signed, and they are tested by the automated suite on each system rather than by daily use.
+- Microsoft Word on Windows locks a document while it is open. Work a collaborator sends while you have the file open in Word waits until you close it, then arrives. Nothing is lost in the meantime.
+- Microsoft Word has no Linux version. On Linux, use LibreOffice, OnlyOffice, or WPS Office.
 - Comparison operates on paragraphs. A change to a single word inside a paragraph is shown word by word, but the unit of merge is the paragraph.
 - Two collaborators with exactly the same name are treated as one person in a shared folder. Give each person a distinct name.
 - Presence is coarse by design: it reports that a person has a document open, not where their cursor sits. A shared folder can honestly carry no more than that.
 
 ## Requirements
 
-- A Mac running macOS 13 Ventura or later, with Apple Silicon or an Intel processor.
-- A Word compatible editor that saves .docx in place.
+- **Mac:** macOS 13 Ventura or later, with Apple Silicon or an Intel processor.
+- **Windows:** Windows 10 or 11, 64 bit.
+- **Linux:** a current 64 bit desktop distribution on an x86 processor.
+- On every system, a Word compatible editor that saves .docx in place.
 
 ### Editors
 
@@ -63,16 +67,49 @@ Any Word compatible editor that saves .docx in place works, and installed ones a
 
 ## Install
 
-Download the zip matching your Mac, unzip it, and open Docuherence like any other application.
+Download the file for your computer from the [releases page](https://github.com/drabhikroy/docuherence/releases/latest).
 
-- `Docuherence-Mac-AppleSilicon.zip` for Macs with M series chips
-- `Docuherence-Mac-Intel.zip` for older Intel Macs
+| Computer | File |
+| --- | --- |
+| Mac with an M series chip | `Docuherence-Mac-AppleSilicon.zip` |
+| Mac with an Intel processor | `Docuherence-Mac-Intel.zip` |
+| Windows | `Docuherence-Windows-x64.zip` |
+| Linux | `Docuherence-Linux-x64.tar.gz` |
 
-The application is signed with a Developer ID certificate and notarized by Apple, so it opens with a plain double click and no security warning.
+### Mac
+
+Unzip the file and open Docuherence like any other application. It is signed with a Developer ID certificate and notarized by Apple, so it opens with a plain double click and no security warning.
+
+### Windows
+
+1. Right click the zip and choose Extract All.
+2. Open the extracted folder and double click `Docuherence.exe`.
+3. Windows shows a blue box titled "Windows protected your PC," because the application is not code signed. Choose More info, then Run anyway. This happens only the first time.
+
+### Linux
+
+1. Open a terminal in the folder holding the download.
+2. Unpack it and move into the new folder.
+3. Give the Chromium sandbox helper the ownership it needs. Some distributions, Ubuntu 24.04 among them, refuse to start the application without this. It is needed once.
+4. Start the application.
+
+```sh
+tar -xzf Docuherence-Linux-x64.tar.gz
+cd Docuherence-linux-x64
+sudo chown root chrome-sandbox
+sudo chmod 4755 chrome-sandbox
+./Docuherence
+```
 
 ## Your data
 
-Everything sits under `~/Library/Application Support/Docuherence`:
+Everything sits in one folder, whose place depends on the system:
+
+- **Mac:** `~/Library/Application Support/Docuherence`
+- **Windows:** `%APPDATA%\Docuherence`
+- **Linux:** `~/.config/Docuherence`
+
+Inside it:
 
 ```
 workspace/
@@ -128,7 +165,7 @@ One runtime dependency, adm-zip, reads and writes the zip containers that Word d
 
 ### Running from source
 
-Requires Node.js 20 or later.
+Requires Node.js 22 or later.
 
 ```sh
 npm install
@@ -154,9 +191,11 @@ npm run standards        # the gates alone: writing, color, metrics, accessibili
 ```sh
 npm run pack:mac-arm64   # Apple Silicon
 npm run pack:mac-x64     # Intel
+npm run pack:win-x64     # Windows
+npm run pack:linux-x64   # Linux
 ```
 
-Each writes an unsigned application into `dist/`. Packaging copies the code, the license, and the one runtime dependency into `build/app/` first, so nothing else from the working folder reaches a build.
+Each writes an unsigned application into `dist/`. Build each on the system it is for. The Windows and Linux builds are made on GitHub's own Windows and Linux machines by the Windows and Linux builds workflow, which runs the full suite there first. Started with only a branch, it keeps the builds on the workflow run for trying; given a release tag as well, it attaches them to that release. Packaging copies the code, the license, and the one runtime dependency into `build/app/` first, so nothing else from the working folder reaches a build.
 
 ### Code signing and verification
 
@@ -176,7 +215,7 @@ Zip a signed application with `ditto -c -k --keepParent` rather than `zip`, whic
 
 ## Releases
 
-Signed builds of each version are on the [releases page](https://github.com/drabhikroy/docuherence/releases/latest). [CHANGELOG.md](CHANGELOG.md) records what changed in each release, and the public notes for each version are in `docs/release-notes/`.
+Builds of each version are on the [releases page](https://github.com/drabhikroy/docuherence/releases/latest). [CHANGELOG.md](CHANGELOG.md) records what changed in each release, and the public notes for each version are in `docs/release-notes/`.
 
 ## Citing
 
