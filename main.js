@@ -509,6 +509,14 @@ app.whenReady().then(() => {
   workspace = new Workspace(wsDir);
   // A menu that fails to build must never stop the window from opening.
   try { buildMenu(); } catch {}
+  // Docuherence needs no camera, microphone, location, notifications, or any
+  // other permission a page can ask for, so every such request is refused
+  // before anyone is asked.
+  const ses = electronApi.session?.defaultSession;
+  if (ses) {
+    ses.setPermissionRequestHandler((_contents, _permission, answer) => answer(false));
+    ses.setPermissionCheckHandler(() => false);
+  }
   createWindow();
   startSyncLoop();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });

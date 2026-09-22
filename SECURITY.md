@@ -1,0 +1,69 @@
+# Security
+
+## What Docuherence is exposed to
+
+Docuherence opens files that other people wrote. A bundle received as a
+single file, a bundle that arrives in a shared folder, a presence file
+from a collaborator, and a reviewer's returned copy all come from outside
+this machine. The shared folder matters most: the automatic pull imports
+every bundle it finds there without anyone being asked, so anyone able to
+write to that folder can put a file in front of the application.
+
+The renderer shows document text, author names, comments, and copy names
+that arrived in those files. Each of them is data written by someone else.
+
+## What the code does about it
+
+The renderer runs sandboxed, with context isolation on and Node
+integration off, and reaches the machine only through the fixed list of
+named calls in preload.cjs. The Content Security Policy forbids network
+connections, plugins, frames, and forms. Navigation away from the bundled
+page, new windows, and embedded pages are refused outright, and every
+permission request, such as camera, microphone, location, or
+notifications, is refused, since the application needs none of them. The
+one web address the application opens, its releases page, is fixed in the
+application and handed to the system browser. Show in Finder accepts only
+files the application saved through its own dialogs.
+
+A bundle is checked before anything in it is trusted. Its document id and
+version fingerprints are refused unless they are plain names, so a bundle
+cannot choose where on this machine its files land, and every folder a
+document owns is reached through one check that applies the same rule. The
+sizes in a bundle are read before it is unpacked, and a bundle larger than
+any real document is refused unread; a stored version can never
+decompress past 512 MB. Each imported version is checked against the
+fingerprint it is filed under and dropped if the two differ. Import only
+ever adds to history: it never removes or rewrites a version the receiver
+already holds. Presence files larger than any the application writes are
+not read.
+
+Everything shown on the page from those files is escaped, quotation marks
+included. Editors are launched with their arguments passed directly, never
+through a shell, so a document title cannot run a command, and working
+file names are reduced to plain characters. The application contains no
+network code and sends no telemetry.
+
+## Reporting a problem
+
+Open a private security advisory through the repository, or contact the
+maintainer directly through the address on the GitHub profile. Please
+include the version, what you did, and what you saw. If the report
+involves a document, send a copy with its content replaced where it is
+sensitive; reproducing a problem rarely needs the real text.
+
+## Scope
+
+In scope: anything that lets a file received from someone else write
+outside the workspace, run code, exhaust memory, or remove or alter
+history the receiver already holds; anything that lets the page reach the
+file system or the network outside the calls in preload.cjs; and anything
+that bypasses the Content Security Policy.
+
+Out of scope: problems in the editors Docuherence opens documents with,
+problems in whatever service carries the shared folder, and anything that
+requires an attacker to already be running code on the same machine.
+
+Attribution is not authentication. A version's author is the name that
+person set in their own copy of the application, and nothing verifies it,
+so the history records who a version says it is from, not proof of who
+wrote it.
