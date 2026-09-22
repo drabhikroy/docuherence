@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { assertWellFormedXml } from './helpers/well-formed.js';
 
 import { readDocx, makeDocx, sanitizeForeignBlock, shadeBlock, blockText } from '../src/engine/docx.js';
 import { merge3 } from '../src/engine/merge.js';
@@ -90,11 +90,7 @@ test('a conflicted merge still yields well formed XML that Word can open', () =>
   const buf = ws.store(docId).getObject(commit.blob);
   const zip = new AdmZip(buf);
   const xml = zip.readAsText('word/document.xml');
-  const xmlPath = path.join(root, 'check.xml');
-  fs.writeFileSync(xmlPath, xml);
-  // Python's parser is strict about well formedness, a good external judge.
-  execFileSync('python3', ['-c',
-    `import xml.dom.minidom, sys; xml.dom.minidom.parse(sys.argv[1])`, xmlPath]);
+  assertWellFormedXml(xml);
   assert.ok(xml.includes('<w:ins ') && xml.includes('<w:del '));
 });
 

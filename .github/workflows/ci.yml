@@ -1,8 +1,9 @@
 name: CI
 
-# Every push and pull request runs the full suite. The engine, interface,
-# contract, and writing checks all run in plain Node, so no display server or
-# Electron binary is needed here.
+# Every push and pull request runs the full suite on Linux and on Windows, the
+# two systems this Mac-built project cannot otherwise try. The engine,
+# interface, contract, and writing checks all run in plain Node, so no display
+# server or Electron binary is needed here.
 on:
   push:
     branches: [main]
@@ -11,17 +12,25 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
+      # Node 22 expands the test globs itself. Node 20 left that to the shell,
+      # and the Windows shell does not expand them.
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: npm
 
       - name: Install dependencies
         run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
 
       - name: Run the suite
         run: npm test

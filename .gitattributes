@@ -1,0 +1,11 @@
+# Several tests compare files byte for byte, and the writing checks split text
+# on line feeds. A Windows checkout would otherwise turn every line ending into
+# a carriage return pair and fail them, so text stays LF on every system.
+* text=auto eol=lf
+
+*.png binary
+*.ico binary
+*.icns binary
+*.docx binary
+*.docu binary
+*.zip binary

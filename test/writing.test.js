@@ -78,7 +78,7 @@ test('no filler vocabulary', () => {
 test('comments carry real density in every source file', () => {
   // Roughly one commented line in seven keeps the reasoning next to the
   // code without narrating what the code already says.
-  const sources = projectFiles().filter(f => /\.(js|cjs)$/.test(f) && !f.includes('/test/'));
+  const sources = projectFiles().filter(f => /\.(js|cjs)$/.test(f) && !f.includes(`${path.sep}test${path.sep}`));
   const thin = [];
   for (const file of sources) {
     const lines = fs.readFileSync(file, 'utf8').split('\n').filter(l => l.trim());

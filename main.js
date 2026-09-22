@@ -512,6 +512,10 @@ function createWindow() {
     // The inset title bar, with the window buttons over the sidebar, is a
     // Mac convention. Windows and Linux keep their own title bar.
     ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' } : {}),
+    // A packaged Linux application has nowhere to carry its icon, so the
+    // window is handed the copy staged beside this file. Without it the
+    // taskbar shows Electron's default picture.
+    ...(process.platform === 'linux' ? { icon: path.join(__dirname, 'icon.png') } : {}),
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#17181c' : '#f7f6f2',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -572,6 +576,10 @@ function migrateFromEarlierNames(wsDir) {
     // fresh and the old folder remains intact for manual recovery.
   }
 }
+
+// Windows groups taskbar buttons and pinned shortcuts by this identifier.
+// Left unset, a packaged build is grouped as Electron rather than as itself.
+if (process.platform === 'win32') app.setAppUserModelId('com.abhikroy.docu');
 
 app.whenReady().then(() => {
   const wsDir = path.join(app.getPath('userData'), 'workspace');

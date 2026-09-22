@@ -1,0 +1,81 @@
+name: Windows and Linux builds
+
+# The Mac builds are signed and notarized on the Mac, and the release is
+# created there with gh. This workflow makes the Windows and Linux builds. It
+# is started by hand. Given only a branch, it keeps the builds as downloads on
+# the workflow run, for trying before a release. Given a release tag as well,
+# it builds that tag and attaches the builds to that release.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branch or tag to build'
+        required: true
+        default: main
+      release:
+        description: 'Release tag to attach the builds to, or empty to keep them on the run'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            script: pack:win-x64
+            folder: Docuherence-win32-x64
+            asset: Docuherence-Windows-x64.zip
+          - os: ubuntu-latest
+            script: pack:linux-x64
+            folder: Docuherence-linux-x64
+            asset: Docuherence-Linux-x64.tar.gz
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Each build is tested on the system it is for before anything is made.
+      - name: Run the suite
+        run: npm test
+
+      - name: Build
+        run: npm run ${{ matrix.script }}
+
+      # Windows receives a zip because that is what it opens without help.
+      - name: Archive for Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path dist/${{ matrix.folder }} -DestinationPath ${{ matrix.asset }}
+
+      # Linux receives a tarball because a zip drops the permission bits the
+      # executable and the Chromium sandbox helper need.
+      - name: Archive for Linux
+        if: runner.os == 'Linux'
+        run: tar -czf ${{ matrix.asset }} -C dist ${{ matrix.folder }}
+
+      - name: Keep the build on the run
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}
+
+      - name: Attach to the release
+        if: inputs.release != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ inputs.release }}" "${{ matrix.asset }}" --clobber

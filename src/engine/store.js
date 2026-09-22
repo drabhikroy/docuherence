@@ -33,7 +33,25 @@ function readJson(p, fallback) {
 function writeJson(p, data) {
   const tmp = p + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(data, null, 1));
-  fs.renameSync(tmp, p);
+  renameWithRetry(tmp, p);
+}
+
+// On Windows a rename over an existing file fails for a moment whenever
+// something else has it open, and virus scanners and the search indexer open
+// freshly written files as a matter of course. The hold lasts milliseconds,
+// so a few short waits clear it. Anywhere else the first attempt succeeds.
+const BRIEF = new Int32Array(new SharedArrayBuffer(4));
+function renameWithRetry(from, to, attempts = 6) {
+  for (let i = 1; ; i++) {
+    try {
+      fs.renameSync(from, to);
+      return;
+    } catch (err) {
+      const transient = err.code === 'EPERM' || err.code === 'EBUSY' || err.code === 'EACCES';
+      if (!transient || i >= attempts) throw err;
+      Atomics.wait(BRIEF, 0, 0, 20 * i);
+    }
+  }
 }
 
 export class Store {

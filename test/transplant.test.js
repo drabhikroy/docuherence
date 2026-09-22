@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { assertWellFormedXml } from './helpers/well-formed.js';
 import AdmZip from 'adm-zip';
 import { makeDocx, readDocx } from '../src/engine/docx.js';
 import { compareBlocks } from '../src/engine/diff.js';
@@ -76,10 +76,7 @@ function headBuffer(ws, docId, branch = 'main') {
 
 function assertWellFormed(buf) {
   const zip = new AdmZip(buf);
-  const p = path.join(os.tmpdir(), `wf-${Date.now()}-${Math.random()}.xml`);
-  fs.writeFileSync(p, zip.readAsText('word/document.xml'));
-  execFileSync('python3', ['-c', `import xml.dom.minidom; xml.dom.minidom.parse('${p}')`]);
-  fs.unlinkSync(p);
+  assertWellFormedXml(zip.readAsText('word/document.xml'));
 }
 
 test('a picture added on a branch survives the merge into main', () => {

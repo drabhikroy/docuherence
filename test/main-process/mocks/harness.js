@@ -34,6 +34,8 @@ export const electron = (() => {
     whenReady: () => Promise.resolve(),
     on: (e, fn) => { appEvents.set(e, fn); },
     quit: () => {},
+    // Called only on Windows, where the suite also runs in CI.
+    setAppUserModelId: () => {},
   };
 
   class BrowserWindow {
