@@ -4,6 +4,54 @@ All notable changes to Docuherence are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.0] - 2026-09-21
+
+### Added
+
+- An application menu. The Docuherence menu holds About, Latest Release, and
+  Settings; File holds New Document, Add a Document, and Receive a Document;
+  Edit, View, and Window are the standard macOS menus; Help holds Docuherence
+  Help, Show the Walkthrough, and License. Without a menu of its own the
+  application showed Electron's default, whose Help items opened Electron's
+  website. View has no Reload, since reloading would discard anything typed on
+  the page and not yet saved.
+- About Docuherence shows the icon, name, version, and copyright. The version
+  comes from the build, so it cannot disagree with what is running.
+- A License section at the end of Help, giving the license, the copyright, and
+  what counts as noncommercial use. The full terms are read from the copy of
+  the license that ships inside the application.
+- Latest Release, beneath About, opens the newest release in the web browser.
+  It is the only address the application opens, and it is fixed in the
+  application rather than supplied by the page.
+
+### Changed
+
+- The license file is now included in the built application, since PolyForm
+  requires the terms to travel with every copy.
+- README: badges for the license, platform, architectures, and release; the
+  layout on disk corrected to match what the application writes; Edit in place
+  of Open, the button's current name.
+
+### Security
+
+- The window refuses all navigation, new windows, and embedded pages. The
+  bridge to the machine stays attached when a window navigates, so any other
+  page loaded there would have inherited it.
+- The page runs sandboxed, with no direct access to the file system.
+- The content security policy forbids network connections, plugins, frames,
+  and forms.
+- adm-zip, the library that opens bundles, is upgraded to 0.6.1 for three
+  published advisories, two of them memory exhaustion from crafted zip files.
+- Bundles are measured before they are unpacked and refused beyond fixed
+  limits, and a stored version can never decompress past 512 MB.
+- An imported version is checked against the fingerprint it is filed under,
+  and dropped if the two differ.
+- Every folder a document owns is reached through one check, which refuses any
+  document id able to name a place outside the workspace.
+- Presence files larger than any this application writes are not read.
+- Show in Finder accepts only files this application saved through its own
+  dialogs.
+
 ## [0.12.0] - 2026-09-21
 
 ### Added

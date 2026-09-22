@@ -45,10 +45,14 @@ contextBridge.exposeInMainWorld('docuherence', {
   clearSyncFolder: call('sync:clearFolder'),
   syncNow: call('sync:now'),
   reveal: call('reveal'),
+  readLicense: call('license:text'),
 
   // Push events from the main process, so the interface reflects reality
   // the moment a save lands or a collaborator's bundle arrives.
   onChange: (fn) => ipcRenderer.on('state-changed', () => fn()),
   onVersionRecorded: (fn) => ipcRenderer.on('version-recorded', (_e, p) => fn(p)),
   onBundlesArrived: (fn) => ipcRenderer.on('bundles-arrived', (_e, p) => fn(p)),
+  // A menu item was chosen. Carries only the item's name; the page does what
+  // the matching button does.
+  onMenu: (fn) => ipcRenderer.on('menu', (_e, action) => fn(action)),
 });

@@ -1650,9 +1650,30 @@ function helpModal() {
         <li><b>Which editors work?</b> Microsoft Word, LibreOffice, OnlyOffice, and WPS Office, or the system default. Pick one under the small arrow beside Edit, or in Settings.</li>
       </ul>
     </div>
+    <div class="help-section">
+      <h3>License</h3>
+      <p>Docuherence is shared under the PolyForm Noncommercial License 1.0.0. Copyright Abhik Roy.</p>
+      <p>Any noncommercial purpose is permitted, including personal study, research, teaching, and use by charities, educational institutions, public research bodies, and government. The full terms ship with the application.</p>
+      <div class="choice"><button class="btn" id="h-license">Read the full license</button></div>
+      <p class="colophon">Docuherence ${esc(APP_VERSION || '')}</p>
+    </div>
     <div class="row"><button class="btn primary" data-close>Close</button></div>`);
   $('#modal').querySelectorAll('[data-guide]').forEach(b =>
     b.addEventListener('click', () => guideModal(b.dataset.guide)));
+  $('#h-license').addEventListener('click', () => licenseModal());
+}
+
+// The full license text, read from the copy that ships inside the
+// application, so what is shown is what governs.
+async function licenseModal() {
+  const text = await docuherence.readLicense();
+  openModal(`
+    <h2>License</h2>
+    <p class="lead">PolyForm Noncommercial License 1.0.0. Copyright Abhik Roy.</p>
+    ${text
+      ? `<pre class="license-text">${esc(text)}</pre>`
+      : '<p>The license file is missing from this copy of the application.</p>'}
+    <div class="row"><button class="btn primary" data-close>Close</button></div>`);
 }
 
 // ---- Walkthrough -----------------------------------------------------------
@@ -2025,6 +2046,21 @@ $('#main').addEventListener('click', async e => {
 });
 
 // ---- Sidebar wiring --------------------------------------------------
+// Menu items chosen from the menu bar. Each one does what the matching button
+// in the window does, so there is one way each thing happens.
+docuherence.onMenu((action) => {
+  const act = {
+    settings: () => settingsModal(),
+    new: () => $('#btn-new').click(),
+    add: () => $('#btn-track').click(),
+    receive: () => $('#btn-receive').click(),
+    help: () => helpModal(),
+    walkthrough: () => openTour(),
+    license: () => licenseModal(),
+  }[action];
+  if (act) act();
+});
+
 $('#btn-track').addEventListener('click', async () => {
   const id = await docuherence.addDocumentDialog();
   if (id) { await refresh(); select(id); toast('Document added; version v0.0.1 recorded'); }

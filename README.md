@@ -2,6 +2,12 @@
 
 # Docuherence
 
+[![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-macOS-lightgrey)](#install)
+![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-arm64-black?logo=apple&logoColor=white)
+![Intel](https://img.shields.io/badge/Intel-x86__64-black?logo=apple&logoColor=white)
+[![Release](https://img.shields.io/github/v/release/drabhikroy/docuherence)](https://github.com/drabhikroy/docuherence/releases/latest)
+
 **Branch freely. Merge with coherence.**
 
 Version history and collaboration for Word documents, kept entirely on your own Mac. Write in Word as you always have; every save becomes a version you can read, compare, name, or bring back. When two people work on the same document, both sets of work survive, and folding them together produces one document with the disagreements marked as ordinary tracked changes.
@@ -20,7 +26,7 @@ Version control solved this problem decades ago, but the tools that solved it we
 
 **Edits on the page.** The document opens as a page, at the width its own section properties declare, and its paragraphs can be edited right there. Edits are held until a save, which records one version for the whole batch, so a keystroke never becomes a version. Editing rewrites only the text inside runs that already exist: paragraph styles, tabs, line breaks, section properties, and every other part of the package come through untouched, and text typed inside a bold phrase comes out bold. Paragraphs holding tracked changes, fields, drawings, or embedded objects, and tables, are shown in place and marked read only rather than rewritten, since those belong to Word.
 
-**Records versions automatically.** Add any .docx file, press Open to edit, and work normally. Each save becomes a version with your name and the time. Identical saves are skipped. Nothing needs to be saved into the application, ever.
+**Records versions automatically.** Add any .docx file, press Edit, and work normally. Each save becomes a version with your name and the time. Identical saves are skipped. Nothing needs to be saved into the application, ever.
 
 **Shows the document as a picture.** The default view is a map: each copy of the document is a colored stream flowing through time, each version a dot colored by the person who saved it, each combine two streams meeting, each milestone a gold diamond. Every dot is a button that opens that version with its actions. A plain list sits one toggle away.
 
@@ -62,15 +68,15 @@ Requires Node.js 20 or later.
 
 ```sh
 npm install
-npm test                 # 124 tests across the engine, interface, and standards gates
-npm run standards        # the gates alone: writing, color, bridge contract, version
+npm test                 # the engine, interface, main process, and standards gates
+npm run standards        # the gates alone: writing, color, metrics, accessibility, icon, bridge contract, version
 npm start                # run the application
 npm run pack:mac-arm64   # or pack:mac-x64, to build a distributable
 ```
 
 ## Editors
 
-Any Word compatible editor that saves .docx in place works, and installed ones are detected automatically: Microsoft Word, LibreOffice, OnlyOffice, and WPS Office. Choose one under the arrow beside Open, or in Settings. Apple Pages is deliberately excluded because it converts documents to its own format rather than saving the .docx back, which would break automatic versioning.
+Any Word compatible editor that saves .docx in place works, and installed ones are detected automatically: Microsoft Word, LibreOffice, OnlyOffice, and WPS Office. Choose one under the arrow beside Edit, or in Settings. Apple Pages is deliberately excluded because it converts documents to its own format rather than saving the .docx back, which would break automatic versioning.
 
 ## Where things live
 
@@ -78,15 +84,18 @@ Everything sits under `~/Library/Application Support/Docuherence`:
 
 ```
 workspace/
-  documents/<id>/        one folder per document
+  workspace.json         your name and the collaboration folder
+  repos/<id>/            one folder per document
     meta.json            title, collection, archive state
-    commits/             version records: author, time, message, parents
+    commits.json         every version: author, time, message, parents
+    refs.json            the latest version of each copy
+    extras.json          tasks and discussion threads
     objects/             content, addressed by hash and stored once
-    working.docx         the file your editor opens
+  working/               the files your editor opens, one per copy
 settings.json            name, theme, color vision mode, editor choice
 ```
 
-Content is stored by hash, so a version that changes one paragraph costs one paragraph rather than one document.
+Content is stored compressed and addressed by hash, so a version identical to one already held is stored once, however many copies share it.
 
 ## Nothing is ever lost
 
@@ -94,7 +103,7 @@ Every version, name, note, task, comment, and setting is written to disk the mom
 
 ## Privacy
 
-- No network code. The application makes no outbound connections of any kind.
+- No network code. The application makes no outbound connections of any kind. Latest Release in the menu opens the releases page in your web browser, which is the browser connecting, not Docuherence.
 - No account, no sign in, and no identifier beyond the display name you choose.
 - No telemetry, no crash reporting, no analytics.
 - The only bytes that leave the machine are files you send yourself.
@@ -110,6 +119,7 @@ Every version, name, note, task, comment, and setting is written to disk the mom
 
 - macOS only for now. The engine is plain Node with a single dependency and nothing platform bound, so Windows and Linux are a packaging exercise rather than a rewrite.
 - Comparison operates on paragraphs. A change to a single word inside a paragraph is shown word by word, but the unit of merge is the paragraph.
+- Two collaborators with exactly the same name are treated as one person in a shared folder. Give each person a distinct name.
 - Presence is coarse by design: it reports that a person has a document open, not where their cursor sits. A shared folder can honestly carry no more than that.
 
 ## Standards

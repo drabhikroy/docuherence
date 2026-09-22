@@ -180,7 +180,11 @@ export function readPresence(workspace) {
     if (!f.startsWith('presence.') || !f.endsWith('.json')) continue;
     if (f.endsWith(`.${me}.json`)) continue;
     try {
-      const p = JSON.parse(fs.readFileSync(path.join(cfg.syncFolder, f), 'utf8'));
+      const full = path.join(cfg.syncFolder, f);
+      // A heartbeat is a few dozen bytes. Anything much larger was not written
+      // by this program and is not read.
+      if (fs.statSync(full).size > 4096) continue;
+      const p = JSON.parse(fs.readFileSync(full, 'utf8'));
       if (p && p.author && p.docId && now - p.ts < PRESENCE_FRESH_MS) out.push(p);
     } catch {}
   }

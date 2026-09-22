@@ -10,7 +10,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import AdmZip from 'adm-zip';
-import { Store } from './store.js';
+import zlib from 'node:zlib';
+import { Store, sha256, MAX_DOCUMENT_BYTES } from './store.js';
 
 const FORMAT = 'docuherence-bundle-1';
 
@@ -21,6 +22,34 @@ const FORMAT = 'docuherence-bundle-1';
 // the workspace.
 const DOC_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const FINGERPRINT = /^[a-f0-9]{64}$/;
+
+// Sizes are read from the zip directory before anything is unpacked, so an
+// entry built to expand enormously is refused without being expanded. The
+// history files are small in practice; a document holds the most.
+const MAX_HISTORY_BYTES = 64 * 1024 * 1024;
+const MAX_BUNDLE_BYTES = 4 * 1024 * 1024 * 1024;
+
+export function refuseOversized(zip) {
+  let total = 0;
+  for (const entry of zip.getEntries()) {
+    const size = entry.header.size;
+    total += size;
+    const limit = entry.entryName.startsWith('objects/') ? MAX_DOCUMENT_BYTES : MAX_HISTORY_BYTES;
+    if (size > limit || total > MAX_BUNDLE_BYTES) {
+      throw new Error('This bundle is larger than any document this program accepts');
+    }
+  }
+}
+
+function readBundle(bundlePath) {
+  const zip = new AdmZip(bundlePath);
+  refuseOversized(zip);
+  const manifest = JSON.parse(zip.readAsText('manifest.json'));
+  if (manifest.format !== FORMAT) throw new Error('This file is not a Docuherence bundle');
+  const commits = JSON.parse(zip.readAsText('commits.json'));
+  refuseUnsafe(manifest, commits);
+  return { zip, manifest, commits };
+}
 
 function refuseUnsafe(manifest, commits) {
   if (!DOC_ID.test(String(manifest.docId || ''))) {
@@ -62,11 +91,7 @@ export function exportBundle(workspace, docId, outPath, { author } = {}) {
 // Reads a bundle without importing it, so the interface can show the person
 // what they are about to accept before anything touches their workspace.
 export function inspectBundle(bundlePath) {
-  const zip = new AdmZip(bundlePath);
-  const manifest = JSON.parse(zip.readAsText('manifest.json'));
-  if (manifest.format !== FORMAT) throw new Error('This file is not a Docuherence bundle');
-  const commits = JSON.parse(zip.readAsText('commits.json'));
-  refuseUnsafe(manifest, commits);
+  const { manifest, commits } = readBundle(bundlePath);
   return { manifest, commitCount: Object.keys(commits).length };
 }
 
@@ -74,11 +99,7 @@ export function inspectBundle(bundlePath) {
 // history is absorbed and foreign branches appear beside local ones, ready
 // to compare and merge. If it does not exist, a new repository is created.
 export function importBundle(workspace, bundlePath) {
-  const zip = new AdmZip(bundlePath);
-  const manifest = JSON.parse(zip.readAsText('manifest.json'));
-  if (manifest.format !== FORMAT) throw new Error('This file is not a Docuherence bundle');
-  const commits = JSON.parse(zip.readAsText('commits.json'));
-  refuseUnsafe(manifest, commits);
+  const { zip, manifest, commits } = readBundle(bundlePath);
 
   const repoDir = path.join(workspace.root, 'repos', manifest.docId);
   let store;
@@ -98,8 +119,19 @@ export function importBundle(workspace, bundlePath) {
     if (!FINGERPRINT.test(hash)) continue;
     const p = store.objectPath(hash);
     if (!fs.existsSync(p)) {
+      // An object is filed under the fingerprint of what it holds. Check that
+      // it does, rather than trusting the name it arrived with; otherwise a
+      // bundle could file one document under another's fingerprint.
+      const packed = entry.getData();
+      let content;
+      try {
+        content = zlib.gunzipSync(packed, { maxOutputLength: MAX_DOCUMENT_BYTES });
+      } catch {
+        continue;
+      }
+      if (sha256(content) !== hash) continue;
       fs.mkdirSync(path.dirname(p), { recursive: true });
-      fs.writeFileSync(p, entry.getData());
+      fs.writeFileSync(p, packed);
     }
   }
 

@@ -15,6 +15,11 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 
+// The largest document this program will unpack. Word documents with many
+// pictures can reach tens of megabytes; this leaves generous room while still
+// refusing anything built to exhaust memory.
+export const MAX_DOCUMENT_BYTES = 512 * 1024 * 1024;
+
 export function sha256(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex');
 }
@@ -69,8 +74,12 @@ export class Store {
     return hash;
   }
 
+  // Objects can arrive from other machines, so decompression is capped. A
+  // small gzip file can expand to many gigabytes, and without a ceiling one
+  // such object would exhaust memory every time it was read.
   getObject(hash) {
-    return zlib.gunzipSync(fs.readFileSync(this.objectPath(hash)));
+    return zlib.gunzipSync(fs.readFileSync(this.objectPath(hash)),
+      { maxOutputLength: MAX_DOCUMENT_BYTES });
   }
 
   // Records a new version. parents carries one id normally and two for a

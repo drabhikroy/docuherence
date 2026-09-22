@@ -98,7 +98,16 @@ export class Workspace {
       });
   }
 
-  store(docId) { return new Store(path.join(this.root, 'repos', docId)); }
+  // Every folder a document owns is reached through here, so the id is
+  // checked once, here, whatever asked for it. Ids are short and plain; one
+  // holding a separator or a parent reference could name a folder outside
+  // the workspace.
+  store(docId) {
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(String(docId))) {
+      throw new Error('Not a document id this program uses');
+    }
+    return new Store(path.join(this.root, 'repos', docId));
+  }
 
   workingPath(docId, branch) {
     const store = this.store(docId);

@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import AdmZip from 'adm-zip';
+import zlib from 'node:zlib';
 import { readDocx, makeDocx, splitBody, blockText, buildDocx } from '../src/engine/docx.js';
 import { myersDiff, wordDiff, compareBlocks } from '../src/engine/diff.js';
 import { merge3 } from '../src/engine/merge.js';
@@ -422,6 +423,53 @@ test('a save with no message given names no particular editor', () => {
   fs.writeFileSync(ws.workingPath(docId, 'main'), makeDocx(['One', 'Two']));
   const c = ws.commitWorkingFile(docId, { author: 'Abhik' });
   assert.equal(c.message, 'Saved in an editor');
+});
+
+test('a bundle whose contents would expand past any real document is refused unread', async () => {
+  // Sizes come from the zip directory, so the check happens before anything is
+  // unpacked. Building a genuinely huge file here would cost the test suite
+  // gigabytes, so the directory is described instead.
+  const { refuseOversized } = await import('../src/engine/bundle.js');
+  const fakeZip = (entries) => ({ getEntries: () => entries.map(([entryName, size]) => ({ entryName, header: { size } })) });
+
+  assert.doesNotThrow(() => refuseOversized(fakeZip([
+    ['manifest.json', 2000], ['commits.json', 50000], ['objects/abc.gz', 20 * 1024 * 1024],
+  ])), 'an ordinary bundle is accepted');
+  assert.throws(() => refuseOversized(fakeZip([['commits.json', 200 * 1024 * 1024]])),
+    /larger than any document/, 'a history file far beyond any real one');
+  assert.throws(() => refuseOversized(fakeZip([['objects/abc.gz', 2 * 1024 * 1024 * 1024]])),
+    /larger than any document/, 'a single version of two gigabytes');
+});
+
+test('a version whose content does not match its fingerprint is not imported', () => {
+  // Versions are filed under the fingerprint of what they hold. A bundle
+  // could otherwise file one document's content under another's name.
+  const rootA = tmp('forgeA'), rootB = tmp('forgeB');
+  const wsA = new Workspace(rootA), wsB = new Workspace(rootB);
+  const src = path.join(rootA, 'x.docx');
+  fs.writeFileSync(src, makeDocx(['Genuine']));
+  const docId = wsA.addDocument(src, { author: 'Abhik' });
+  const bundlePath = path.join(rootA, 'x.docu');
+  exportBundle(wsA, docId, bundlePath, { author: 'Abhik' });
+
+  const zip = new AdmZip(bundlePath);
+  const entry = zip.getEntries().find(e => e.entryName.startsWith('objects/'));
+  const hash = path.basename(entry.entryName, '.gz');
+  zip.updateFile(entry.entryName, zlib.gzipSync(makeDocx(['Something else entirely'])));
+  const forged = path.join(rootA, 'forged.docu');
+  zip.writeZip(forged);
+
+  importBundle(wsB, forged);
+  assert.equal(wsB.store(docId).hasObject(hash), false,
+    'the mismatched content was not stored under the fingerprint it claimed');
+});
+
+test('a document id that could climb out of the workspace is refused everywhere', () => {
+  const ws = new Workspace(tmp('ids'));
+  for (const bad of ['../elsewhere', '..', 'a/b', '']) {
+    assert.throws(() => ws.store(bad), /Not a document id/, JSON.stringify(bad));
+  }
+  assert.doesNotThrow(() => ws.store('3f9a2c1e'));
 });
 
 test('import of a corrupt working save is refused', () => {

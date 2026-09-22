@@ -7,6 +7,10 @@
 // bytes that leave this machine are bundle files the person moves themselves.
 
 import { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme } from 'electron';
+// The menu is reached through the whole module rather than a named import, so
+// an environment that provides no Menu, such as the test harness, still loads
+// this file.
+import * as electronApi from 'electron';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
@@ -335,6 +339,100 @@ function startSyncLoop() {
   }, 15_000);
 }
 
+// ---- Menu, About, and license ----------------------------------------------
+// Without a menu of its own, Electron shows its default one, whose Help items
+// open Electron's website. Every item here either does something in this
+// application or is one of the standard ones macOS provides, so the Edit
+// commands and the keyboard shortcuts people expect keep working.
+
+// The one web address this application ever opens. It is fixed here and
+// never supplied by the page, so the lock on the window stays intact. GitHub
+// sends this address to whichever release is newest.
+const LATEST_RELEASE = 'https://github.com/drabhikroy/docuherence/releases/latest';
+
+// Menu items that act on the page send their name to the window, which does
+// what the matching button in the interface does.
+function sendMenu(action) {
+  return () => { if (win && !win.isDestroyed()) win.webContents.send('menu', action); };
+}
+
+function buildMenu() {
+  const template = [
+    {
+      label: 'Docuherence',
+      submenu: [
+        { role: 'about', label: 'About Docuherence' },
+        { label: 'Latest Release', click: () => shell.openExternal(LATEST_RELEASE) },
+        { type: 'separator' },
+        { label: 'Settings\u2026', accelerator: 'CmdOrCtrl+,', click: sendMenu('settings') },
+        { type: 'separator' },
+        { role: 'services' },
+        { type: 'separator' },
+        { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' },
+        { type: 'separator' },
+        { role: 'quit' },
+      ],
+    },
+    {
+      label: 'File',
+      submenu: [
+        { label: 'New Document', accelerator: 'CmdOrCtrl+N', click: sendMenu('new') },
+        { label: 'Add a Document\u2026', accelerator: 'CmdOrCtrl+O', click: sendMenu('add') },
+        { label: 'Receive a Document\u2026', click: sendMenu('receive') },
+        { type: 'separator' },
+        { role: 'close' },
+      ],
+    },
+    { role: 'editMenu' },
+    {
+      // No reload: reloading the page would throw away anything typed on it
+      // and not yet saved.
+      label: 'View',
+      submenu: [
+        { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' },
+        { type: 'separator' },
+        { role: 'togglefullscreen' },
+      ],
+    },
+    { role: 'windowMenu' },
+    {
+      role: 'help',
+      submenu: [
+        { label: 'Docuherence Help', click: sendMenu('help') },
+        { label: 'Show the Walkthrough', click: sendMenu('walkthrough') },
+        { type: 'separator' },
+        { label: 'License', click: sendMenu('license') },
+      ],
+    },
+  ];
+  const { Menu } = electronApi;
+  if (!Menu) return;
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+
+  // The standard macOS About panel, kept to the icon, name, version and
+  // copyright, the same as Chenoot's. The version comes from the build itself,
+  // so it cannot disagree with what is running. The panel cannot hold a
+  // working link, which is why Latest Release sits beneath it in the menu.
+  app.setAboutPanelOptions({
+    applicationName: 'Docuherence',
+    applicationVersion: app.getVersion(),
+    copyright: 'Copyright Abhik Roy',
+  });
+}
+
+// The license travels inside the application, since PolyForm requires anyone
+// who receives a copy to receive the terms with it. Read from the file rather
+// than written into the interface, so the text shown is the text that governs.
+function licenseText() {
+  for (const name of ['LICENSE.md', 'LICENSE', 'LICENSE.txt']) {
+    const p = path.join(__dirname, name);
+    if (fs.existsSync(p)) return fs.readFileSync(p, 'utf8');
+  }
+  return null;
+}
+
+ipcMain.handle('license:text', () => licenseText());
+
 // A single window application. The background color is set before load
 // to match the active theme, avoiding a white flash in dark mode.
 function createWindow() {
@@ -349,11 +447,35 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      // The preload needs only Electron's own bridge, which a sandboxed
+      // preload is given, so the page runs with the operating system's
+      // process restrictions in force.
+      sandbox: true,
+      // No page this window shows is allowed to embed another.
+      webviewTag: false,
     },
   });
   win.loadFile(path.join(__dirname, 'src', 'ui', 'index.html'));
 }
+
+// The window only ever shows this application's own page. The preload bridge
+// stays attached if the window navigates, so any other page loaded here would
+// inherit every capability the bridge offers, including reading and writing
+// documents. The interface contains no links and makes no network requests,
+// so nothing legitimate is lost by refusing all navigation and all new
+// windows outright.
+function lockToHome(contents) {
+  contents.on('will-navigate', (event) => event.preventDefault());
+  contents.on('will-redirect', (event) => event.preventDefault());
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+}
+
+// Applies the same lock to anything else that creates web contents, so a
+// window or view added later cannot be forgotten.
+app.on('web-contents-created', (_event, contents) => {
+  contents.on('will-attach-webview', (event) => event.preventDefault());
+  lockToHome(contents);
+});
 
 
 // Earlier builds of this application shipped under former names, each with
@@ -385,6 +507,8 @@ app.whenReady().then(() => {
   const wsDir = path.join(app.getPath('userData'), 'workspace');
   migrateFromEarlierNames(wsDir);
   workspace = new Workspace(wsDir);
+  // A menu that fails to build must never stop the window from opening.
+  try { buildMenu(); } catch {}
   createWindow();
   startSyncLoop();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
@@ -740,13 +864,19 @@ ipcMain.handle('comment:add', (_e, docId, c) => {
   return out;
 });
 
+// Files this process has saved through its own dialogs, the only ones the
+// page may ask to show in Finder.
+const revealable = new Set();
+
 ipcMain.handle('share:exportBundle', async (_e, docId, title) => {
   const r = await dialog.showSaveDialog(win, {
     title: 'Share this document as one file',
     defaultPath: `${title}.docu`,
   });
   if (r.canceled || !r.filePath) return null;
-  return exportBundle(workspace, docId, r.filePath, { author: loadSettings().author || 'me' });
+  const out = exportBundle(workspace, docId, r.filePath, { author: loadSettings().author || 'me' });
+  revealable.add(path.resolve(out));
+  return out;
 });
 
 // Receiving a bundle is a two step act: inspect first, show the person
@@ -820,4 +950,10 @@ ipcMain.handle('sync:now', () => {
   return got;
 });
 
-ipcMain.handle('reveal', (_e, p) => shell.showItemInFolder(p));
+// Shows a file in Finder. The page asks for this only after sharing a
+// document, so only a path this process wrote through a save dialog it
+// showed is accepted, rather than any path the page cares to name.
+ipcMain.handle('reveal', (_e, p) => {
+  const target = path.resolve(String(p || ''));
+  if (revealable.has(target)) shell.showItemInFolder(target);
+});

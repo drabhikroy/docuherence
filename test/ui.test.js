@@ -117,9 +117,13 @@ async function boot(mutate = null, overrides = null) {
     clearSyncFolder: record('clearSyncFolder'),
     syncNow: record('syncNow', []),
     reveal: record('reveal'),
+    readLicense: record('readLicense', 'PolyForm Noncommercial License 1.0.0\n\nRequired Notice: Copyright Abhik Roy'),
     onChange: () => {},
     onVersionRecorded: () => {},
     onBundlesArrived: () => {},
+    // Keeps hold of the page's handler, so a test can choose a menu item the
+    // way the menu bar would.
+    onMenu: (fn) => { window.menuChosen = fn; },
   };
   // A test that needs one capability to answer differently, such as a refusal
   // from the machine, replaces just that one rather than the whole bridge.
@@ -231,6 +235,58 @@ test('help is reachable in one click and leads with privacy', async () => {
   await new Promise(r => setTimeout(r, 10));
   assert.ok(doc.querySelector('#scrim').classList.contains('open'));
   assert.ok(doc.querySelector('.help .privacy').textContent.includes('no server'));
+});
+
+test('Help closes with the license, the copyright, and the running version', async () => {
+  const { window } = await boot(fx => { fx.state.version = '9.9.9'; });
+  const doc = window.document;
+  doc.querySelector('#btn-help').click();
+  await new Promise(r => setTimeout(r, 10));
+  const text = doc.querySelector('#modal').textContent.replace(/\s+/g, ' ');
+  assert.match(text, /PolyForm Noncommercial License 1\.0\.0/, 'the license is named');
+  assert.match(text, /Copyright Abhik Roy/, 'the copyright holder is named');
+  assert.match(text, /Docuherence 9\.9\.9/, 'the version comes from the machine');
+});
+
+test('the full license is read from the copy that ships with the application', async () => {
+  const { window, calls } = await boot();
+  const doc = window.document;
+  doc.querySelector('#btn-help').click();
+  await new Promise(r => setTimeout(r, 10));
+  doc.querySelector('#h-license').click();
+  await new Promise(r => setTimeout(r, 10));
+  assert.ok(calls.some(c => c[0] === 'readLicense'), 'the text is asked for rather than written in');
+  assert.match(doc.querySelector('.license-text').textContent, /Required Notice/);
+});
+
+test('each menu item does what the matching control in the window does', async () => {
+  const { window } = await boot();
+  const doc = window.document;
+  const choose = async (action) => {
+    window.menuChosen(action);
+    await new Promise(r => setTimeout(r, 10));
+  };
+  const open = () => doc.querySelector('#scrim').classList.contains('open');
+  const close = async () => {
+    doc.querySelector('[data-close]')?.click();
+    await new Promise(r => setTimeout(r, 10));
+  };
+
+  await choose('help');
+  assert.ok(open() && doc.querySelector('.help'), 'Help opens Help');
+  await close();
+
+  await choose('settings');
+  assert.ok(open() && doc.querySelector('#s-name'), 'Settings opens Settings');
+  await close();
+
+  await choose('license');
+  assert.ok(open() && doc.querySelector('.license-text'), 'License opens the license');
+  await close();
+
+  // An item the page does not know is ignored rather than breaking anything.
+  await choose('something-else');
+  assert.ok(!open());
 });
 
 test('settings switch theme and color vision live', async () => {
