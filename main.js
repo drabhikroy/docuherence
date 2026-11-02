@@ -675,10 +675,24 @@ ipcMain.handle('doc:create', (_e, title) => {
 function openForReading(docId, branch) {
   const meta = workspace.readWorkingMeta(docId);
   const path = workspace.workingPath(docId, branch);
-  if (!meta || meta.branch !== branch || !fs.existsSync(path)) {
+  if (!meta || meta.branch !== branch || !meta.file || !fs.existsSync(meta.file)) {
     return workspace.checkout(docId, branch);
   }
-  return path;
+  if (meta.file === path) return path;
+  // A working file outside the document's own folder sits under a name that
+  // any document with the same title could have written to. Anything unsaved
+  // in it is recorded before the copy moves to its own folder, unless such a
+  // document exists: then nobody can tell whose typing it holds, so it is left
+  // on disk untouched rather than recorded into the wrong history. Asking only
+  // which document points at the file now is not enough, since the first of
+  // two to move away leaves the other looking like the sole owner.
+  const plain = (t) => String(t || '').replace(/[^\w .-]/g, '_');
+  const docs = workspace.listDocuments();
+  const mine = plain(docs.find(d => d.id === docId)?.title);
+  const shared = docs.some(d => d.id !== docId
+    && (plain(d.title) === mine || workspace.readWorkingMeta(d.id)?.file === meta.file));
+  if (!shared) protectUnsavedWork(docId);
+  return workspace.checkout(docId, branch);
 }
 
 // Called before anything that replaces the working file. Work the person never

@@ -28,6 +28,11 @@ import { similarity } from './diff.js';
 // nonsense.
 const SAME_PARAGRAPH = 0.35;
 
+// The longest a title or a copy name may run inside a working file name. Two
+// of these plus the brackets stay well inside the 255 characters most file
+// systems allow for a name, and inside the 260 Windows allows for a path.
+const MAX_NAME_PART = 60;
+
 function markChangedWords(ours, theirs, oursAuthor, theirsAuthor, nextId) {
   if (!ours.length || ours.length !== theirs.length) return null;
   const out = [];
@@ -109,11 +114,21 @@ export class Workspace {
     return new Store(path.join(this.root, 'repos', docId));
   }
 
+  // The file an editor opens for one copy of one document. Titles are not
+  // unique, and two documents sharing one file would each record the other's
+  // saves, so each document gets a folder of its own, named by its id. The
+  // file itself keeps the readable title and copy name, since that is what the
+  // editor shows in its title bar.
+  //
+  // Both parts are shortened, because titles and copy names can arrive from
+  // collaborators at any length, and a name past the limit of the file system
+  // cannot be created at all.
   workingPath(docId, branch) {
     const store = this.store(docId);
-    const safe = branch.replace(/[^\w.-]/g, '_');
-    const title = (store.meta().title || docId).replace(/[^\w .-]/g, '_');
-    return path.join(this.root, 'working', `${title} [${safe}].docx`);
+    const safe = String(branch).replace(/[^\w.-]/g, '_').slice(0, MAX_NAME_PART);
+    const title = String(store.meta().title || docId).replace(/[^\w .-]/g, '_')
+      .slice(0, MAX_NAME_PART).trim() || docId;
+    return path.join(this.root, 'working', docId, `${title} [${safe}].docx`);
   }
 
   // Registers an existing .docx as a tracked document and records version one.
@@ -246,6 +261,7 @@ export class Workspace {
     const head = store.commits()[refs.branches[branch]];
     if (!head) throw new Error(`Branch ${branch} has no versions`);
     const p = this.workingPath(docId, branch);
+    fs.mkdirSync(path.dirname(p), { recursive: true });
     fs.writeFileSync(p, store.getObject(head.blob));
     store.setHead(branch);
     this.writeWorkingMeta(docId, { branch, base: refs.branches[branch], file: p });

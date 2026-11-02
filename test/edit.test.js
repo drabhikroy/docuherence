@@ -142,3 +142,13 @@ test('an unchanged edit rewrites nothing', () => {
   const block = '<w:p><w:r><w:rPr><w:i/></w:rPr><w:t xml:space="preserve">As it was</w:t></w:r></w:p>';
   assert.equal(applyParagraphText(block, 'As it was'), block);
 });
+
+test('every edit in a batch is written, not only the first', () => {
+  // The page saves all pending paragraphs together as one version, so an
+  // edit dropped from the middle of a batch would be lost without a trace.
+  const before = makeDocx(['One', 'Two', 'Three']);
+  const after = documentModel(applyEdits(before, [
+    { index: 0, text: 'Uno' }, { index: 2, text: 'Tres' },
+  ]));
+  assert.deepEqual(after.blocks.map(b => b.text), ['Uno', 'Two', 'Tres']);
+});

@@ -32,10 +32,14 @@ document owns is reached through one check that applies the same rule. The
 sizes in a bundle are read before it is unpacked, and a bundle larger than
 any real document is refused unread; a stored version can never
 decompress past 512 MB. Each imported version is checked against the
-fingerprint it is filed under and dropped if the two differ. Import only
-ever adds to history: it never removes or rewrites a version the receiver
-already holds. Presence files larger than any the application writes are
-not read.
+fingerprint it is filed under and dropped if the two differ. A bundle that
+lists a version without carrying its content, or names a copy that points
+at no version it holds, is refused whole before anything is written, so a
+copy can never be moved onto a version nobody can open. Import only ever
+adds to history: it never removes or rewrites a version the receiver
+already holds. A file in the shared folder larger than 1 GB is not opened,
+and a file that was opened and refused is left alone until it changes.
+Presence files larger than any the application writes are not read.
 
 Everything shown on the page from those files is escaped, quotation marks
 included. Editors are launched with their arguments passed directly, never

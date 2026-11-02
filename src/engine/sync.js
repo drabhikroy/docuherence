@@ -68,9 +68,15 @@ export function pullFromSyncFolder(workspace) {
     try {
       results.push(importBundle(workspace, full));
       seen.add(key);
-    } catch {
-      // A partially copied or foreign file in the folder is skipped, never
-      // fatal; the next pull retries it once its hash changes.
+    } catch (err) {
+      // A file that could not be read at all, because it was locked or had
+      // just been moved, is tried again on the next pass. A file that was read
+      // and refused would be refused again, so it is remembered and left alone
+      // until its size or time changes, as a partly copied bundle's will once
+      // the copy finishes. Retrying a refusal would read the same file, whole,
+      // every few seconds for as long as it sat in the folder.
+      const unreadable = typeof err?.code === 'string' && err.code.startsWith('E');
+      if (!unreadable) seen.add(key);
     }
   }
   cfg.importedBundles = [...seen].slice(-500);
@@ -101,8 +107,11 @@ export function recordSave(workspace, docId, { author, message, onVersion } = {}
 // which editor is in use is a setting of this machine, not something the
 // engine knows; left out, commitWorkingFile uses its own default.
 export function watchWorkingFile(workspace, docId, { author, message, onVersion, delay = 900 } = {}) {
-  const store = workspace.store(docId);
-  const p = workspace.workingPath(docId, store.refs().head);
+  // Watch the file that was actually handed to the editor, which the working
+  // record names. A name worked out afresh can point somewhere else, and saves
+  // to the real file would then go unrecorded.
+  const p = workspace.readWorkingMeta(docId)?.file
+    || workspace.workingPath(docId, workspace.store(docId).refs().head);
   let timer = null;
   let watcher;
   const arm = () => {

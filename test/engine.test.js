@@ -459,9 +459,14 @@ test('a version whose content does not match its fingerprint is not imported', (
   const forged = path.join(rootA, 'forged.docu');
   zip.writeZip(forged);
 
-  importBundle(wsB, forged);
+  // With its only version's content refused, the bundle carries nothing that
+  // could be opened, so the whole import is refused rather than leaving a
+  // document behind whose one version cannot be read.
+  assert.throws(() => importBundle(wsB, forged), /missing part of its history/);
   assert.equal(wsB.store(docId).hasObject(hash), false,
     'the mismatched content was not stored under the fingerprint it claimed');
+  assert.equal(fs.existsSync(path.join(rootB, 'repos', docId)), false,
+    'no half imported document was left behind');
 });
 
 test('a document id that could climb out of the workspace is refused everywhere', () => {

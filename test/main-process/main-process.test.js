@@ -222,3 +222,68 @@ test('closing the window stops announcing that this person is editing', () => {
   assert.deepEqual(sync.log.presenceClears, ['doc1'],
     'the presence file was left behind, so a closed window keeps claiming to edit');
 });
+
+// ---- Working files outside a document's own folder -------------------------
+// A working file outside the document's own folder may be shared with another
+// document of the same title. Opening such a copy moves it to the document's
+// own folder without losing anything typed there.
+
+const LEGACY_FILE = `${WORK}/A document [main].docx`;
+
+function legacyCopy({ unsaved, claimedByAnother }) {
+  fs.writeFileSync(LEGACY_FILE, 'a document');
+  repo.setWorkingMeta({ branch: 'main', file: LEGACY_FILE });
+  repo.setDirty(unsaved);
+  repo.setPendingWork(unsaved ? 'c2' : null);
+  repo.setOtherClaim(claimedByAnother ? LEGACY_FILE : null);
+  repo.log.checkouts.length = 0;
+  repo.log.commits.length = 0;
+}
+
+function restoreCopy() {
+  repo.setWorkingMeta({ branch: 'main', file: WORKING_FILE });
+  repo.setDirty(false);
+  repo.setPendingWork(null);
+  repo.setOtherClaim(null);
+}
+
+test('a copy under an old shared name moves to its own folder, keeping unsaved work', () => {
+  legacyCopy({ unsaved: true, claimedByAnother: false });
+  const r = call('doc:model', 'doc1', 'main');
+  assert.deepEqual(repo.log.commits.map(c => c[1]), ['Saved outside Docuherence'],
+    'work typed into the old file was not recorded before the move');
+  assert.deepEqual(repo.log.checkouts, [['doc1', 'main']], 'the copy stayed under the shared name');
+  assert.equal(r.path, WORKING_FILE);
+  restoreCopy();
+});
+
+test('an old file another document also claims is moved away from but never recorded', () => {
+  // Nobody can tell which document the typing in a shared file belongs to, so
+  // recording it would put one document's words into another's history. The
+  // old file is left on disk as it is.
+  legacyCopy({ unsaved: true, claimedByAnother: true });
+  call('doc:model', 'doc1', 'main');
+  assert.deepEqual(repo.log.commits, [], 'a shared file was recorded into one history');
+  assert.deepEqual(repo.log.checkouts, [['doc1', 'main']], 'the copy stayed under the shared name');
+  assert.ok(fs.existsSync(LEGACY_FILE), 'the old file was removed');
+  restoreCopy();
+});
+
+test('a copy already in its own folder is opened as it stands', () => {
+  restoreCopy();
+  repo.log.checkouts.length = 0;
+  const r = call('doc:model', 'doc1', 'main');
+  assert.deepEqual(repo.log.checkouts, [], 'a copy in the right place was replaced');
+  assert.equal(r.path, WORKING_FILE);
+});
+
+test('an old file is not recorded once a same titled document has already moved away', () => {
+  // The first of two documents to move leaves the other as the only one still
+  // pointing at the old file, yet the old file may hold the first one's words.
+  legacyCopy({ unsaved: true, claimedByAnother: false });
+  repo.setOtherClaim(`${WORK}/doc2/A document [main].docx`);
+  call('doc:model', 'doc1', 'main');
+  assert.deepEqual(repo.log.commits, [], 'the old file was recorded into this history');
+  assert.deepEqual(repo.log.checkouts, [['doc1', 'main']]);
+  restoreCopy();
+});

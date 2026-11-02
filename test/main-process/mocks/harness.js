@@ -100,6 +100,10 @@ export const repo = (() => {
   let head = { main: 'c1' };
   let dirty = false;
   let pendingWork = null;
+  // A second document, present only when a test asks for one, whose working
+  // record names the given file. Stands in for two documents that were given
+  // the same working file by builds that named those files by title alone.
+  let otherClaim = null;
 
   const fileHash = () =>
     crypto.createHash('sha256').update(fs.readFileSync(WORKING_FILE)).digest('hex');
@@ -108,8 +112,13 @@ export const repo = (() => {
     constructor(dir) { this.dir = dir; }
     config() { return { author: '' }; }
     setConfig() {}
-    listDocuments() { return [{ id: 'doc1', title: 'A document' }]; }
-    readWorkingMeta() { return meta; }
+    listDocuments() {
+      return [{ id: 'doc1', title: 'A document' },
+        ...(otherClaim ? [{ id: 'doc2', title: 'A document' }] : [])];
+    }
+    readWorkingMeta(docId) {
+      return docId === 'doc2' ? { branch: 'main', file: otherClaim } : meta;
+    }
     workingPath() { return WORKING_FILE; }
     checkout(docId, branch) {
       log.checkouts.push([docId, branch]);
@@ -140,6 +149,7 @@ export const repo = (() => {
     setHead: (id) => { head = { main: id }; },
     setDirty: (v) => { dirty = v; },
     setPendingWork: (v) => { pendingWork = v; },
+    setOtherClaim: (file) => { otherClaim = file; },
   };
 })();
 

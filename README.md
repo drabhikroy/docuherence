@@ -120,7 +120,7 @@ workspace/
     refs.json            the latest version of each copy
     extras.json          tasks and discussion threads
     objects/             content, addressed by hash and stored once
-  working/               the files your editor opens, one per copy
+  working/<id>/          the file your editor opens for each document
 settings.json            name, theme, color vision mode, editor choice
 ```
 

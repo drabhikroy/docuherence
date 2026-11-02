@@ -6,6 +6,37 @@ All notable changes to Docuherence are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Two documents with the same title shared one working file, so a save made
+  in the editor for one could be recorded into the history of both, and
+  opening one in Docuherence could show the other's text. Each document now
+  keeps its working file in a folder of its own. A copy left under the old
+  shared name moves the next time it is opened, and anything unsaved in it is
+  recorded first unless another document with the same title could have
+  written there, in which case the old file is left on disk untouched.
+- A bundle could move a copy, including the receiver's own main, onto a
+  version whose content it did not carry, after which the document could not
+  be opened. Such a bundle is now refused whole and nothing is written.
+- A very long title or copy name produced a working file name the file system
+  would not accept, leaving a document that could not be opened. Both parts of
+  the name are now shortened.
+- Tasks or comments of an unexpected shape in a bundle stopped the import
+  partway, after its versions had been written. They are now left out and the
+  import completes.
+- A file in the shared folder that was not a bundle was read whole and refused
+  again on every pass, every few seconds. A file larger than 1 GB is no longer
+  opened, and a refused file is not read again until it changes.
+- Saves were watched under the file name worked out afresh rather than the
+  file actually handed to the editor, which could leave saves unrecorded when
+  the two differed.
+
+### Security
+
+- A bundle's list of copies is checked before anything is written: every copy
+  must point at a version the bundle carries, and names holding control
+  characters or running past any a person could type are refused.
+
 ## [0.14.0] - 2026-09-22
 
 ### Added
