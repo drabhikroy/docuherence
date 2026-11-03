@@ -327,8 +327,9 @@ test('work that only moves forward reaches the other person without combining', 
   pushToSyncFolder(wsA, docId);
   pullFromSyncFolder(wsB);
 
-  // His work used to arrive as a copy of its own, so two people who agreed
-  // about everything still had to combine before either could read the other.
+  // His work arrives on the shared main rather than as a copy of its own, so
+  // two people who agree about everything never have to combine before either
+  // can read the other.
   assert.deepEqual(Object.keys(wsB.store(docId).refs().branches), ['main'],
     'no second copy is invented where there was no disagreement');
 

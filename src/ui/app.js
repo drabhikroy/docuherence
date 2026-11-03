@@ -182,8 +182,8 @@ function displayBranch(name, selfAuthor = '') {
     return `${displayBranch(name.slice(0, at), selfAuthor)} as it was on ${when}`;
   }
   if (name.includes('/')) {
-    // Only the owner was kept, so two of someone's copies drew the same label
-    // and neither could be told from the other.
+    // The label carries the copy's own name as well as its owner, so two of
+    // someone's copies can be told apart.
     const owner = name.slice(0, name.indexOf('/'));
     const rest = name.slice(name.indexOf('/') + 1).replace(/-/g, ' ').trim();
     const who = `${titleCase(owner)}'s copy`;
@@ -295,11 +295,6 @@ async function refresh() {
   }
 }
 
-// Opening a document, and also the way the page catches up after something
-// happened to the one already open. Those are not the same thing, and treating
-// them the same threw away text the person was in the middle of typing: a save
-// arriving from their editor emptied the page, moved them off whatever tab they
-// were reading, and said nothing about it.
 // ---- What arrived while you were away ---------------------------------------
 // Collaborators' work arrives automatically, so a paragraph can change between
 // one reading and the next. The header reports when that has happened and
@@ -350,6 +345,10 @@ async function markSeen(det) {
   state.settings = await docuherence.setSettings({ ...state.settings, seen });
 }
 
+// Opens a document, and is also how the page catches up after something
+// happens to the one already open. The two differ: catching up keeps the text
+// the person is in the middle of typing and the tab they are reading, where
+// opening starts afresh.
 async function select(docId, { keepPending = false } = {}) {
   const staying = keepPending && docId === state.selected;
   state.selected = docId;
@@ -626,9 +625,9 @@ function forThisMachine(text) {
 // when nothing exists is the screen that explains what to do.
 function emptyState() {
   // This screen is both the first run welcome and the home screen a person
-  // returns to by closing a document, and it was saying the same thing in both
-  // places. Someone with documents already in the sidebar was being told to add
-  // one, which reads as the application not having noticed their work.
+  // returns to by closing a document. Someone with documents already in the
+  // sidebar is invited to open one rather than told to add one, which would
+  // read as the application not having noticed their work.
   const started = (state.documents || []).length > 0;
   return `<div class="empty">
     <h1>${started ? 'Choose a document to open' : 'Every version of your document, kept'}</h1>
@@ -1003,9 +1002,8 @@ async function handOverEdits() {
   const edits = [...state.pending.entries()].map(([index, text]) => ({ index, text }));
   state.saving = true;
   try {
-    // The same fingerprint the page was laid out against, under the same name
-    // the rest of this file uses. Reading a field that does not exist meant the
-    // first handover ran with no guard at all and every later one refused.
+    // The fingerprint the page was laid out against travels with the edits, so
+    // the main process can refuse them if the document has moved since.
     const r = await docuherence.applyEdits(
       state.selected, edits, null, state.docFingerprint, false);
     if (r && r.stale) {
@@ -1236,9 +1234,9 @@ function openModal(html, onClose = null) {
   if (first) first.focus();
 }
 
-// Every way out of a document goes through here. There are two of them, the
-// sidebar row and the Escape key, and only one of them was asking about page
-// edits that were never saved, so the other threw them away in silence.
+// Every way out of a document goes through here, the sidebar row and the
+// Escape key alike, so either one asks before throwing away page edits that
+// were never saved.
 function closeDocument() {
   if (state.pending.size && !confirm(
     'You have changes on this page that were never saved. Close the document and lose them?')) return false;

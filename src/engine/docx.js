@@ -136,9 +136,6 @@ export function blockText(blockXml) {
   return out.replace(/\s+/g, ' ').trim();
 }
 
-// Loads a docx buffer and returns its block list plus a handle to the zip so
-// a later write can reuse every part it does not touch (styles, media, rels).
-
 // A diff identity for a block. Two image paragraphs read as identical when
 // only their text is compared, because pictures contribute no text at all,
 // so the key extends the text with a fingerprint of any media bearing
@@ -216,6 +213,8 @@ function readComments(zip) {
   return out;
 }
 
+// Loads a docx buffer and returns its block list plus a handle to the zip so
+// a later write can reuse every part it does not touch (styles, media, rels).
 export function readDocx(buffer) {
   const zip = new AdmZip(buffer);
   const entry = zip.getEntry('word/document.xml');

@@ -10,6 +10,11 @@ on:
   pull_request:
     branches: [main]
 
+# Testing only reads the code. A token that can write to the repository is
+# one a compromised dependency could use, so this one cannot.
+permissions:
+  contents: read
+
 jobs:
   test:
     strategy:

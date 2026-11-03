@@ -294,9 +294,8 @@ html[data-platform="linux"] .content { padding-top: 16px; }
 
 /* Band two of two: which part of the document you are reading on the left,
    and, on the Versions tab, how you want it shown and whose copy on the
-   right. The toggle and the chips were two further bands inside the pane,
-   stacked above the map, so four rows of chrome stood between the title and
-   the first version. */
+   right. Keeping the toggle and the chips in this one band leaves two rows of
+   chrome, not four, between the title and the first version. */
 .docbar {
   display: flex; gap: 8px; row-gap: 6px; flex-wrap: wrap; align-items: center;
   padding: 10px 24px 8px;

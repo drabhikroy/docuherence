@@ -161,7 +161,7 @@ docs/            screenshots and release notes
 
 ### Dependencies
 
-One runtime dependency, adm-zip, reads and writes the zip containers that Word documents and Docuherence bundles are made of. Electron provides the application shell. Development alone uses electron-packager for packaging, @electron/osx-sign and @electron/notarize for signing, and jsdom for the interface tests.
+One runtime dependency, adm-zip, reads and writes the zip containers that Word documents and Docuherence bundles are made of. Electron provides the application shell. Development alone uses electron-packager for packaging, @electron/fuses to switch off the parts of Electron the application never uses, @electron/osx-sign and @electron/notarize for signing, and jsdom for the interface tests.
 
 ### Running from source
 
@@ -195,7 +195,7 @@ npm run pack:win-x64     # Windows
 npm run pack:linux-x64   # Linux
 ```
 
-Each writes an unsigned application into `dist/`. Build each on the system it is for. The Windows and Linux builds are made on GitHub's own Windows and Linux machines by the Windows and Linux builds workflow, which runs the full suite there first. Started with only a branch, it keeps the builds on the workflow run for trying; given a release tag as well, it attaches them to that release. Packaging copies the code, the license, and the one runtime dependency into `build/app/` first, so nothing else from the working folder reaches a build.
+Each writes an unsigned application into `dist/`, with Electron's run as Node, NODE_OPTIONS, and inspector switches turned off in the binary, since each would let anything able to start the program run code of its own under the application's signature. Build each on the system it is for. The Windows and Linux builds are made on GitHub's own Windows and Linux machines by the Windows and Linux builds workflow, which runs the full suite there first. Started with only a branch, it keeps the builds on the workflow run for trying; given a release tag as well, it attaches them to that release. Packaging copies the code, the license, and the one runtime dependency into `build/app/` first, so nothing else from the working folder reaches a build.
 
 ### Code signing and verification
 

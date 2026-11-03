@@ -44,8 +44,15 @@ Presence files larger than any the application writes are not read.
 Everything shown on the page from those files is escaped, quotation marks
 included. Editors are launched with their arguments passed directly, never
 through a shell, so a document title cannot run a command, and working
-file names are reduced to plain characters. The application contains no
-network code and sends no telemetry.
+file names are reduced to plain characters. The title and sender shown
+before an import are reduced to one plain line, so a bundle cannot write
+extra lines into that question or reverse the direction of a name. The
+application contains no network code and sends no telemetry.
+
+The packaged application has Electron's run as Node, NODE_OPTIONS, and
+inspector switches turned off in the binary itself, so it cannot be started
+as a general purpose script runner carrying its signature and the access a
+person has granted it.
 
 ## Reporting a problem
 

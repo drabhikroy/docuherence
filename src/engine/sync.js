@@ -84,10 +84,6 @@ export function pullFromSyncFolder(workspace) {
   return results;
 }
 
-// Watches a working copy and records a version shortly after Word saves.
-// Word writes through temp files, so events arrive in bursts; the debounce
-// waits for the dust to settle and the hash check inside commitWorkingFile
-// discards non changes.
 // Records the working file as a version, publishes it, and announces it. The
 // watcher calls this once a burst of save events has settled. It is separate
 // from the watcher so the recording can be exercised without waiting on file
@@ -103,9 +99,13 @@ export function recordSave(workspace, docId, { author, message, onVersion } = {}
   return c;
 }
 
-// message is the text recorded on each version. It is passed in because
-// which editor is in use is a setting of this machine, not something the
-// engine knows; left out, commitWorkingFile uses its own default.
+// Watches a working copy and records a version shortly after the editor
+// saves. Editors write through temporary files, so events arrive in bursts;
+// the wait lets them settle, and the fingerprint check inside
+// commitWorkingFile discards saves that change nothing. message is the text
+// recorded on each version. It is passed in because which editor is in use is
+// a setting of this machine, not something the engine knows; left out,
+// commitWorkingFile uses its own default.
 export function watchWorkingFile(workspace, docId, { author, message, onVersion, delay = 900 } = {}) {
   // Watch the file that was actually handed to the editor, which the working
   // record names. A name worked out afresh can point somewhere else, and saves
@@ -141,14 +141,13 @@ export function watchWorkingFile(workspace, docId, { author, message, onVersion,
 // ---- Presence ---------------------------------------------------------------
 // Who is working on what, right now. With no server to ask, presence rides
 // the collaboration folder as tiny heartbeat files: while a document is
-// open in an editor, its watcher refreshes one small JSON file every half
-// minute; everyone else's pull reads them and ignores anything stale. The
+// open in an editor, its watcher refreshes one small JSON file every ten
+// seconds; everyone else's pull reads them and ignores anything stale. The
 // effect is the "someone is editing" awareness of hosted tools, carried by
 // a folder.
 
-// Three missed heartbeats at the ten second tempo. Ninety five seconds was
-// tuned to a half minute heartbeat and made a closed laptop look busy for a
-// minute and a half.
+// Three missed heartbeats at the ten second tempo, so a closed laptop stops
+// looking busy within about half a minute.
 const PRESENCE_FRESH_MS = 35000;
 
 function presenceName(cfg, docId) {

@@ -93,7 +93,7 @@ more than the subject line when a decision is involved.
 1. Update `CHANGELOG.md` under a new version heading.
 2. Bump the version in `package.json`, `build/app-package.json`, the four
    pack scripts, and `CITATION.cff`.
-3. `npm test`, then `npm run pack:mac-arm64` and `npm run pack:mac-x64`. The Windows and Linux builds come from the Windows and Linux builds workflow rather than from the Mac.
+3. `npm test`, then `npm run pack:mac-arm64` and `npm run pack:mac-x64`. Each pack script also turns off the unused Electron switches, before signing. The Windows and Linux builds come from the Windows and Linux builds workflow rather than from the Mac.
 4. Tag: `git tag -a v0.10.0 -m "Docuherence 0.10.0" && git push origin v0.10.0`.
    The release workflow extracts the matching changelog section.
 5. Once the Mac release is published, start the Windows and Linux builds

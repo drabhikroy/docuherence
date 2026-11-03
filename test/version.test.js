@@ -1,9 +1,9 @@
 // version.test.js
-// A release carries its version number in five places: the package manifest,
-// the manifest staged into the application bundle, both pack scripts, and the
-// citation file. They drifted apart once during development, which produced a
-// bundle whose reported version did not match its own changelog. This check
-// reads all five and fails when any disagrees.
+// A release carries its version number in several places: the package
+// manifest, the manifest staged into the application bundle, every pack
+// script, the citation file, and a heading in the changelog. A bundle whose
+// reported version disagrees with its own changelog misleads anyone reporting
+// a problem, so this check reads them all and fails when any disagrees.
 
 import test from 'node:test';
 import assert from 'node:assert';

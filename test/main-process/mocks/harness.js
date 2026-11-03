@@ -1,10 +1,8 @@
 // Stand-ins for Electron and the engine, so the real main process can be
 // exercised in plain Node.
 //
-// The main process has been the least tested part of this application and the
-// most expensive: several defects lived there for weeks because the interface
-// tests mock the bridge and never reach it. Everything here exists so main.js
-// itself can be the file under test.
+// The interface tests mock the bridge and never reach the main process, so
+// everything here exists to let main.js itself be the file under test.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,7 +20,10 @@ export function resetWorkspaceFile() {
 // ---- Electron ---------------------------------------------------------------
 
 export const electron = (() => {
-  const calls = { setPath: [], sent: [] };
+  const calls = { setPath: [], sent: [], questions: [] };
+  // The file an open dialog hands back. None by default, as if the person
+  // pressed Cancel; a test that needs a file chosen sets one.
+  let chosenFile = null;
   const handlers = new Map();
   const appEvents = new Map();
   let userData = path.join(WORK, 'userdata');
@@ -47,11 +48,13 @@ export const electron = (() => {
 
   return {
     calls, handlers, appEvents, app, BrowserWindow,
+    chooseFile: (file) => { chosenFile = file; },
     ipcMain: { handle: (name, fn) => handlers.set(name, fn) },
     dialog: {
-      showOpenDialog: async () => ({ canceled: true }),
+      showOpenDialog: async () => (chosenFile
+        ? { canceled: false, filePaths: [chosenFile] } : { canceled: true }),
       showSaveDialog: async () => ({ canceled: true }),
-      showMessageBox: async () => ({ response: 0 }),
+      showMessageBox: async (_win, options) => { calls.questions.push(options); return { response: 0 }; },
     },
     shell: { openPath: () => {}, showItemInFolder: () => {} },
     nativeTheme: { shouldUseDarkColors: false },
@@ -166,8 +169,12 @@ export const edit = {
   removeBlock: (buf) => Buffer.from(String(buf).slice(0, -1)),
 };
 
+// What the next bundle chosen for import claims about itself.
+let preview = { manifest: {}, commitCount: 0 };
+
 export const bundle = {
   exportBundle: () => null,
   importBundle: () => null,
-  inspectBundle: () => ({ manifest: {}, commitCount: 0 }),
+  inspectBundle: () => preview,
+  setPreview: (p) => { preview = p; },
 };

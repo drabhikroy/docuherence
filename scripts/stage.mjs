@@ -1,8 +1,8 @@
 // stage.mjs
 // Assembles build/app, the folder the packager turns into an application.
-// This used to be a line of rm and cp in package.json, which only a Unix
-// shell understands. Windows builds run npm scripts through cmd.exe, so the
-// staging lives here in Node, where it behaves the same on every system.
+// It is written in Node rather than as rm and cp in package.json, because
+// Windows builds run npm scripts through cmd.exe, which understands neither.
+// Here it behaves the same on every system.
 
 import fs from 'node:fs';
 import path from 'node:path';

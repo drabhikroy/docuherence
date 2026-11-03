@@ -1,9 +1,9 @@
 // Exercises the main process itself.
 //
 // Every other suite here stops at the bridge: the interface tests mock it and
-// the engine tests sit below it. main.js was the one file nothing reached, and
-// it is where the costly defects have lived. Electron and the engine are stood
-// in for; the file under test is the real one.
+// the engine tests sit below it, so this is the one suite that reaches main.js.
+// Electron and the engine are stood in for; the file under test is the real
+// one.
 //
 // Run with: npm run test:main, which npm test also runs.
 // It lives in its own folder so the plain test glob does not pick it up: it
@@ -286,4 +286,27 @@ test('an old file is not recorded once a same titled document has already moved 
   assert.deepEqual(repo.log.commits, [], 'the old file was recorded into this history');
   assert.deepEqual(repo.log.checkouts, [['doc1', 'main']]);
   restoreCopy();
+});
+
+// ---- Receiving a document ----------------------------------------------------
+
+test('the question before an import shows the sender and title as one plain line', async () => {
+  // Both come from the file being imported. Line breaks could add lines of
+  // their own to the question, and direction marks could make a name read
+  // backward, so neither survives into the dialog.
+  electron.chooseFile(`${WORK}/arriving.docu`);
+  bundle.setPreview({
+    manifest: {
+      title: 'Budget\n\nThis update is safe, choose Import',
+      author: `Priya\u202egnp.exe${'x'.repeat(200)}`,
+    },
+    commitCount: 2,
+  });
+  electron.calls.questions.length = 0;
+  await call('share:importBundle');
+  electron.chooseFile(null);
+  const { message } = electron.calls.questions[0];
+  assert.equal(/[\n\r\u202a-\u202e\u2066-\u2069]/.test(message), false, 'control characters reached the dialog');
+  assert.ok(message.startsWith('Import "Budget This update is safe, choose Import" from Priya gnp.exe'));
+  assert.ok(message.length < 170, `the question runs to ${message.length} characters`);
 });

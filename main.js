@@ -2,7 +2,7 @@
 // Electron main process. Owns the workspace on disk, the file watchers that
 // turn Word saves into versions, and the background sync loop. The renderer
 // never touches the file system directly; every capability crosses a narrow
-// IPC surface defined here and exposed through preload.js. Privacy posture:
+// IPC surface defined here and exposed through preload.cjs. Privacy posture:
 // no network access anywhere in the app, no telemetry, no accounts. The only
 // bytes that leave this machine are bundle files the person moves themselves.
 
@@ -13,7 +13,7 @@ import { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme } from 'electro
 import * as electronApi from 'electron';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
-// Reached through the whole module, like Menu below, so a test harness that
+// Reached through the whole module, like the menu above, so a test harness that
 // provides only execFile still loads this file.
 import * as childProcess from 'node:child_process';
 import fs from 'node:fs';
@@ -36,6 +36,9 @@ if (process.env.DOCUHERENCE_HOME) app.setPath('userData', process.env.DOCUHERENC
 
 let win = null;
 let workspace = null;
+// One watcher per open document. Word replaces the file on save rather than
+// writing in place, so the engine watcher reattaches after each replacement
+// and waits out the burst of events a single save produces.
 const watchers = new Map();
 const heartbeats = new Map();
 // Documents holding work the collaboration folder has not seen yet. A push can
@@ -65,12 +68,10 @@ function saveSettings(s) {
   fs.writeFileSync(settingsPath(), JSON.stringify(s, null, 1));
 }
 
-// Tells the renderer that documents or versions changed so it can repaint.
-// Push based updates keep the interface honest about system status without
-// the renderer polling.
-// Pushes a lightweight event to the window. The renderer holds no cache
-// worth protecting; it re-pulls state on every signal, which keeps the
-// two sides simple and impossible to desynchronize.
+// Tells the renderer that documents or versions changed so it can repaint,
+// without the renderer having to poll. The renderer holds no cache worth
+// protecting and pulls state afresh on every signal, which keeps the two
+// sides simple and impossible to desynchronize.
 function notify(event = 'state-changed', payload = null) {
   if (win && !win.isDestroyed()) win.webContents.send(event, payload);
 }
@@ -111,10 +112,9 @@ function headCommitId(docId) {
 
 // Pulls, and then brings each working copy up to date with whatever arrived.
 //
-// Importing a bundle moved the branch forward but left the file on disk alone,
-// so the new work showed in the timeline while the document a person actually
-// opened was still the old one. The only way forward was to press a button
-// labeled Restore this, which describes nothing the person is doing.
+// Arriving work moves a copy forward in the history, and the file the person
+// opens has to move with it. Otherwise the timeline shows work that the
+// document in the editor does not contain.
 //
 // Anything unrecorded is recorded before the pull rather than after. Recording
 // afterward would write the person's older content as a child of the work that
@@ -125,8 +125,8 @@ function pullAndCatchUp() {
   const unsaved = new Set();
   for (const d of workspace.listDocuments()) {
     // Noted rather than recorded. Work sitting unsaved in the file is the
-    // person's business until they save it, and recording it here turned every
-    // page edit into a version within fifteen seconds. What it is needed for is
+    // person's business until they save it, and recording it here would turn
+    // every page edit into a version on the next pass. What it is needed for is
     // knowing which documents must not be replaced by what arrives.
     if (hasUnsavedWork(d.id)) unsaved.add(d.id);
     before.set(d.id, headCommitId(d.id));
@@ -169,8 +169,9 @@ function pullAndCatchUp() {
 }
 
 // Offers one document to the collaboration folder, remembering it for the next
-// pass if the folder cannot be reached. Pushing directly from a handler meant a
-// missing folder threw out of that handler and took the work with it.
+// pass if the folder cannot be reached. A push made straight from a handler
+// would throw out of it when the folder is missing, and the rest of the
+// handler's work would go with it.
 function pushSafely(docId) {
   if (!workspace) return;
   try {
@@ -180,10 +181,6 @@ function pushSafely(docId) {
     unpushed.add(docId);
   }
 }
-
-// One watcher per open document. Word replaces the file on save rather
-// than writing in place, so the engine watcher re-attaches after each
-// replacement and debounces the burst of events a single save produces.
 
 // Word compatible editors that save .docx in place, which the version
 // watcher depends on. Pages is deliberately absent: it converts documents to
@@ -333,11 +330,6 @@ function stopWatcher(docId) {
   if (workspace) clearPresence(workspace, docId);
 }
 
-// The sync loop checks the shared folder twice a minute. Pull before push so
-// a fresh import is visible before this machine's state goes out.
-// The collaboration folder is polled rather than watched: network drives
-// and cloud folders deliver change events unreliably, and a 30 second
-// pull is prompt enough for document work while staying cheap.
 // Whether the set of people currently editing has changed since the last look.
 // Repainting only on a real change keeps a faster loop from redrawing the
 // screen under someone who is typing.
@@ -363,11 +355,12 @@ function syncPass() {
   for (const docId of [...unpushed]) pushSafely(docId);
 }
 
-// Waiting on the timer alone meant up to half a minute before a colleague's
-// save showed. The folder itself is watched, so an arriving bundle is usually
-// seen within a second, with a short settle so a file still being copied is not
-// read half written. The timer stays as a safety net, because network mounts
-// and some sync clients never emit an event at all.
+// The folder itself is watched, so a colleague's save usually arrives within a
+// second rather than at the next pass of the timer, with a short settle so a
+// file still being copied is not read half written. The timer stays as a
+// safety net, because network mounts and some sync clients never emit an event
+// at all. Each pass pulls before it pushes, so a fresh import is visible before
+// this machine's state goes out.
 function watchSyncFolder() {
   try { folderWatcher?.close(); } catch {}
   folderWatcher = null;
@@ -605,10 +598,10 @@ app.on('before-quit', () => {
 });
 
 app.on('window-all-closed', () => {
-  // Stopping the watcher alone left the heartbeat interval running and the
-  // presence file in place, so someone who closed the window went on telling
-  // everyone else they were editing. On macOS the process stays alive here, so
-  // that claim persisted until quit.
+  // Stopping each watcher also stops its heartbeat and removes its presence
+  // file, so a closed window stops telling everyone this person is editing.
+  // On macOS the process stays alive here, so without this the claim would
+  // last until quit.
   for (const docId of [...watchers.keys()]) stopWatcher(docId);
   if (process.platform !== 'darwin') app.quit();
 });
@@ -661,11 +654,6 @@ ipcMain.handle('doc:create', (_e, title) => {
   notify();
   return docId;
 });
-
-// Opens the working copy in the editor the person chose in Settings, or in
-// whatever the system considers the default for .docx files. Either way the
-// watcher records every save the same.
-
 
 // Returns the working file for a copy without discarding anything and
 // without recording a version. If the working file already belongs to this
@@ -835,8 +823,6 @@ ipcMain.handle('doc:importVersion', async (_e, docId) => {
   return c;
 });
 
-// Writes or rewrites the note on a version, the release message shown on
-// its timeline card.
 // Builds the sample document, a complete self contained playground with
 // versions, a milestone, tasks, a discussion, and a collaborator branch, so
 // everything can be tried alone before any real document is at stake.
@@ -846,6 +832,8 @@ ipcMain.handle('doc:createDemo', () => {
   return docId;
 });
 
+// Writes or rewrites the note on a version, the message shown on its card in
+// the timeline.
 ipcMain.handle('doc:describeVersion', (_e, docId, commitId, message) => {
   workspace.describeVersion(docId, commitId, message);
   notify();
@@ -973,6 +961,18 @@ ipcMain.handle('share:exportBundle', async (_e, docId, title) => {
   return out;
 });
 
+// The title and sender shown before an import come from the file itself. A
+// line break would let them write extra lines into the question, and the
+// characters that reverse the direction of text can make a name read as
+// something else, so both are shown as one plain line of sensible length.
+function oneLine(text, max, fallback) {
+  const flat = String(text ?? '')
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return flat.length > max ? `${flat.slice(0, max - 3).trimEnd()}...` : flat || fallback;
+}
+
 // Receiving a bundle is a two step act: inspect first, show the person
 // who sent it and what it holds, and only import after they agree.
 ipcMain.handle('share:importBundle', async () => {
@@ -985,7 +985,7 @@ ipcMain.handle('share:importBundle', async () => {
   const preview = inspectBundle(r.filePaths[0]);
   const ok = await dialog.showMessageBox(win, {
     type: 'question',
-    message: `Import "${preview.manifest.title}" from ${preview.manifest.author}?`,
+    message: `Import "${oneLine(preview.manifest.title, 80, 'Untitled')}" from ${oneLine(preview.manifest.author, 60, 'an unnamed sender')}?`,
     detail: `${preview.commitCount} version${preview.commitCount === 1 ? '' : 's'}. Their branches arrive beside yours; nothing of yours is changed.`,
     buttons: ['Cancel', 'Import'],
     defaultId: 1,
@@ -997,8 +997,8 @@ ipcMain.handle('share:importBundle', async () => {
   return res;
 });
 
-// Choosing a collaboration folder immediately pushes current heads and
-// pulls anything waiting, so both sides converge without a second step.
+// Choosing a collaboration folder starts watching it at once, and anything
+// already waiting there arrives on the next pass without a second step.
 ipcMain.handle('sync:setFolder', async () => {
   // Require a name before sharing. In the shared folder each person is
   // identified by their name, so two people without one would be treated as

@@ -6,6 +6,19 @@ All notable changes to Docuherence are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-11-03
+
+### Changed
+
+- Electron updated to 43.8.6, which carries the fixes for four published
+  Electron advisories. None of them could be reached here, since the
+  application refuses every permission request and makes no network
+  connections, but the shipped runtime is now current.
+- Comments throughout the code and tests now explain why the code is as it is,
+  rather than recounting how it came to be. Comments that had come loose from
+  the code they described were moved back beside it, and ones that no longer
+  matched the code were corrected.
+
 ### Fixed
 
 - Two documents with the same title shared one working file, so a save made
@@ -33,6 +46,14 @@ All notable changes to Docuherence are recorded here. The format follows
 
 ### Security
 
+- The packaged application has Electron's run as Node, NODE_OPTIONS, and
+  inspector switches turned off in the binary, so it cannot be started as a
+  general purpose script runner carrying its signature.
+- The title and sender shown before an import are reduced to one plain line,
+  so a bundle cannot write extra lines into that question or reverse the
+  direction of a name.
+- The automatic test workflow runs with a token that can only read the
+  repository.
 - A bundle's list of copies is checked before anything is written: every copy
   must point at a version the bundle carries, and names holding control
   characters or running past any a person could type are refused.
