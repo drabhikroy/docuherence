@@ -1,8 +1,8 @@
 name: Windows and Linux builds
 
-# The Mac builds are signed and notarized on the Mac, and the release is
-# created there with gh. This workflow makes the Windows and Linux builds. It
-# is started by hand. Given only a branch, it keeps the builds as downloads on
+# The Mac builds come from the Mac builds workflow, where they are signed and
+# notarized. This workflow makes the Windows and Linux builds. It is started
+# by hand. Given only a branch, it keeps the builds as downloads on
 # the workflow run, for trying before a release. Given a release tag as well,
 # it builds that tag and attaches the builds to that release.
 on:

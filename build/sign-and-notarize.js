@@ -21,16 +21,25 @@
 //      Sign-In and Security > App-Specific Passwords. This is not your
 //      Apple ID password; it exists so a script never needs that.
 //
-//   4. Export four environment variables in the same Terminal session
-//      you will run this script from. Never write these into a file
-//      that gets committed:
+//   4. Notarization needs credentials, which come from one of two places.
+//      A notarytool profile saved in the keychain keeps the password out of
+//      the environment and shell history. Save one once with
+//      `xcrun notarytool store-credentials`, then export its name:
+//        export APPLE_KEYCHAIN_PROFILE="Scrippy"
+//      Otherwise export the Apple ID details instead:
 //        export APPLE_ID="you@example.com"
 //        export APPLE_APP_SPECIFIC_PASSWORD="xxxx-xxxx-xxxx-xxxx"
 //        export APPLE_TEAM_ID="YOURTEAMID"
+//      Either way, export the identity from step 2. Never write any of these
+//      into a file that gets committed:
 //        export APPLE_SIGNING_IDENTITY="Developer ID Application: Your Name (YOURTEAMID)"
 //
 //   5. Install the two packages this script uses:
 //        npm install --save-dev @electron/osx-sign @electron/notarize
+//
+// The Mac builds workflow on GitHub runs this same script, with the same four
+// variables taken from repository secrets, so none of the setup above is
+// needed for a release made there.
 //
 // Usage, once packaging has produced the .app:
 //   node build/sign-and-notarize.js dist/Docuherence-darwin-arm64/Docuherence.app
@@ -51,7 +60,15 @@ if (!appPath) {
   process.exit(1);
 }
 
-const required = ['APPLE_ID', 'APPLE_APP_SPECIFIC_PASSWORD', 'APPLE_TEAM_ID', 'APPLE_SIGNING_IDENTITY'];
+// Notarization credentials come from one of two places. A notarytool profile
+// saved in the keychain, named by APPLE_KEYCHAIN_PROFILE, keeps the password
+// out of the environment and out of shell history. Without one, the Apple ID,
+// app specific password, and team identifier are read from the environment,
+// which is how the build on GitHub's machines supplies them.
+const profile = process.env.APPLE_KEYCHAIN_PROFILE;
+const required = profile
+  ? ['APPLE_SIGNING_IDENTITY']
+  : ['APPLE_ID', 'APPLE_APP_SPECIFIC_PASSWORD', 'APPLE_TEAM_ID', 'APPLE_SIGNING_IDENTITY'];
 const missing = required.filter((name) => !process.env[name]);
 if (missing.length) {
   console.error(`Missing environment variable${missing.length === 1 ? '' : 's'}: ${missing.join(', ')}`);
@@ -90,12 +107,14 @@ await sign({
 console.log('Signed.');
 
 console.log('Submitting for notarization. Apple usually answers in a few minutes.');
-await notarize({
-  appPath: workAppPath,
-  appleId: process.env.APPLE_ID,
-  appleIdPassword: process.env.APPLE_APP_SPECIFIC_PASSWORD,
-  teamId: process.env.APPLE_TEAM_ID,
-});
+await notarize(profile
+  ? { appPath: workAppPath, keychainProfile: profile }
+  : {
+    appPath: workAppPath,
+    appleId: process.env.APPLE_ID,
+    appleIdPassword: process.env.APPLE_APP_SPECIFIC_PASSWORD,
+    teamId: process.env.APPLE_TEAM_ID,
+  });
 console.log('Notarized.');
 
 console.log(`Copying the signed, notarized app back to ${appPath}`);

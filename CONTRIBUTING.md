@@ -93,10 +93,20 @@ more than the subject line when a decision is involved.
 1. Update `CHANGELOG.md` under a new version heading.
 2. Bump the version in `package.json`, `build/app-package.json`, the four
    pack scripts, and `CITATION.cff`.
-3. `npm test`, then `npm run pack:mac-arm64` and `npm run pack:mac-x64`. Each pack script also turns off the unused Electron switches, before signing. The Windows and Linux builds come from the Windows and Linux builds workflow rather than from the Mac.
+3. `npm test`. The builds are made on GitHub, not locally. Each pack script
+   turns off the unused Electron switches before signing, and the Mac builds
+   workflow signs and notarizes with the certificate held in the repository
+   secrets.
 4. Tag: `git tag -a v0.10.0 -m "Docuherence 0.10.0" && git push origin v0.10.0`.
-   The release workflow extracts the matching changelog section.
-5. Once the Mac release is published, start the Windows and Linux builds
-   workflow with the same tag as both the branch and the release, so its
-   builds attach to that release:
+   The release workflow drafts a release from the matching changelog section.
+5. Once the release workflow has finished, start the Mac builds workflow and
+   the Windows and Linux builds workflow with the tag as both the branch and
+   the release, so the builds attach to that release:
+   `gh workflow run mac.yml -f ref=v0.10.0 -f release=v0.10.0` and
    `gh workflow run platforms.yml -f ref=v0.10.0 -f release=v0.10.0`.
+6. Publish the draft with its notes:
+   `gh release edit v0.10.0 --notes-file docs/release-notes/RELEASE-NOTES-0.10.0.md --draft=false --latest`.
+
+To build and sign on a Mac by hand instead, run `npm run pack:mac-arm64` and
+`npm run pack:mac-x64`, then `node build/sign-and-notarize.js` on each
+application, as the README describes.

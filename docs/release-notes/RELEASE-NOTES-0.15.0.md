@@ -17,7 +17,7 @@ Documents from an earlier version move to their own files the next time you open
 
 ## Under the hood
 
-The application now runs on Electron 43.8.6, and the parts of Electron it never uses are switched off in the built application.
+The application now runs on Electron 43.8.6, and the parts of Electron it never uses are switched off in the built application. The Mac builds are now signed and notarized on GitHub's Mac machines, which checks each one before it is attached to a release.
 
 ## Downloads
 

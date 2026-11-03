@@ -195,11 +195,11 @@ npm run pack:win-x64     # Windows
 npm run pack:linux-x64   # Linux
 ```
 
-Each writes an unsigned application into `dist/`, with Electron's run as Node, NODE_OPTIONS, and inspector switches turned off in the binary, since each would let anything able to start the program run code of its own under the application's signature. Build each on the system it is for. The Windows and Linux builds are made on GitHub's own Windows and Linux machines by the Windows and Linux builds workflow, which runs the full suite there first. Started with only a branch, it keeps the builds on the workflow run for trying; given a release tag as well, it attaches them to that release. Packaging copies the code, the license, and the one runtime dependency into `build/app/` first, so nothing else from the working folder reaches a build.
+Each writes an unsigned application into `dist/`, with Electron's run as Node, NODE_OPTIONS, and inspector switches turned off in the binary, since each would let anything able to start the program run code of its own under the application's signature. Build each on the system it is for. The released builds are made on GitHub's own machines: the Mac builds workflow signs and notarizes the two Mac applications, and the Windows and Linux builds workflow makes the other two. Each runs the full suite on its own system first. Started with only a branch, a workflow keeps its builds on the workflow run for trying; given a release tag as well, it attaches them to that release. Packaging copies the code, the license, and the one runtime dependency into `build/app/` first, so nothing else from the working folder reaches a build.
 
 ### Code signing and verification
 
-`build/sign-and-notarize.js` signs a packaged application with a Developer ID certificate, submits it to Apple's notary service, and staples the result. It reads `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`, and `APPLE_SIGNING_IDENTITY` from the environment, and the setup for each is described at the top of the script.
+`build/sign-and-notarize.js` signs a packaged application with a Developer ID certificate, submits it to Apple's notary service, and staples the result. It reads `APPLE_SIGNING_IDENTITY` from the environment, plus either `APPLE_KEYCHAIN_PROFILE`, the name of a notarytool profile saved in the keychain, or `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, and `APPLE_TEAM_ID`. The setup for each is described at the top of the script.
 
 ```sh
 node build/sign-and-notarize.js dist/Docuherence-darwin-arm64/Docuherence.app
@@ -208,6 +208,12 @@ spctl -a -vvv dist/Docuherence-darwin-arm64/Docuherence.app
 ```
 
 Zip a signed application with `ditto -c -k --keepParent` rather than `zip`, which can damage the signature.
+
+The Mac builds workflow runs the same script on GitHub's Mac machines, so a release does not depend on one person's computer. It reads the certificate and the Apple account details from six repository secrets, which the comment at the top of `.github/workflows/mac.yml` lists. The certificate is imported into a keychain made for the run and removed at the end. After signing, the workflow checks the signature, the notarization ticket, Gatekeeper's verdict, and that the Electron switches turned off before signing are still off.
+
+```sh
+gh workflow run mac.yml -f ref=v0.15.0 -f release=v0.15.0
+```
 
 ## Contributing
 

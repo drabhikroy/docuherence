@@ -14,6 +14,11 @@ All notable changes to Docuherence are recorded here. The format follows
   Electron advisories. None of them could be reached here, since the
   application refuses every permission request and makes no network
   connections, but the shipped runtime is now current.
+- The two Mac builds are now signed and notarized on GitHub's Mac machines by
+  a new Mac builds workflow, started by hand like the Windows and Linux one.
+  It checks the signature, the notarization ticket, Gatekeeper's verdict, and
+  the Electron switches before attaching the builds to a release. Signing on
+  a Mac by hand still works.
 - Comments throughout the code and tests now explain why the code is as it is,
   rather than recounting how it came to be. Comments that had come loose from
   the code they described were moved back beside it, and ones that no longer
