@@ -184,7 +184,7 @@ npm run standards        # the gates alone: writing, color, metrics, accessibili
 - `tokens.mjs` is the spacing grid, type scale, radii, target size, and motion.
 - `color.mjs` declares every color in both themes and all five color vision settings, along with the contrast and Oklab separation functions the audit runs. The suite checks the values against the stylesheet as well, since an audit that grades colors the interface does not paint reports a pass that means nothing.
 - `tokens.mjs` values are held in place by a metrics gate that names the file and line of any spacing, radius, or type size chosen off the scale.
-- `lexicon.mjs` is the house writing standard as data: the word list, the contraction and dash patterns, and the comment density floor.
+- The house writing standard lives in `house-standards/`, the copy every app carries, with this project's settings in `standards.config.json`. The comment density floor is in `test/writing.test.js`.
 
 ### Building distributable packages
 

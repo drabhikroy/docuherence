@@ -91,7 +91,7 @@ function sharedDocument() {
 
 test('a bundle missing a version it lists is refused and changes nothing', () => {
   // A sync service that copies the history but not every version, or a
-  // crafted file, must not move the receiver's main onto a version whose
+  // malicious file, must not move the receiver's main onto a version whose
   // content never arrived, since the document could then not be opened.
   const { file, docId, jerry } = sharedDocument();
   const before = jerry.store(docId).refs().branches.main;

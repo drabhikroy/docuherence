@@ -92,6 +92,12 @@ const workAppPath = path.join(workDir, appName);
 console.log(`Copying to a non-synced temp location: ${workDir}`);
 execFileSync('cp', ['-R', appPath, workAppPath]);
 
+// A file that arrived read only, as some of the application's own do when the
+// working folder came from an archive, cannot have its attributes cleared.
+// Write permission on the copy is harmless, since the signature records file
+// contents and not modes beyond the executable bit.
+execFileSync('chmod', ['-R', 'u+w', workAppPath]);
+
 console.log('Clearing extended attributes on the copy');
 execFileSync('xattr', ['-cr', workAppPath]);
 

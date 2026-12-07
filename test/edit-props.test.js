@@ -1,4 +1,4 @@
-// The nesting case that a non greedy match got wrong, exercised directly.
+// The nesting case that defeats a non greedy match, exercised directly.
 import test from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';

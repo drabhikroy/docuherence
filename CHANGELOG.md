@@ -6,6 +6,14 @@ All notable changes to Docuherence are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Every GitHub Action is pinned to a full commit, and Dependabot watches npm
+  packages and the workflow actions.
+- The writing checks run the shared house standards from `house-standards/`,
+  the copy every app in the portfolio carries, with Docuherence's settings in
+  `standards.config.json`.
+
 ## [0.15.0] - 2026-11-03
 
 ### Changed
@@ -152,7 +160,7 @@ All notable changes to Docuherence are recorded here. The format follows
 - The content security policy forbids network connections, plugins, frames,
   and forms.
 - adm-zip, the library that opens bundles, is upgraded to 0.6.1 for three
-  published advisories, two of them memory exhaustion from crafted zip files.
+  published advisories, two of them memory exhaustion from malicious zip files.
 - Bundles are measured before they are unpacked and refused beyond fixed
   limits, and a stored version can never decompress past 512 MB.
 - An imported version is checked against the fingerprint it is filed under,
@@ -342,7 +350,7 @@ First public release.
   through a third person.
 - Collaboration by shared folder, exchanging automatically about twice a minute,
   with a manual check available.
-- Presence: heartbeat files report who has a document open right now, ageing out
+- Presence: heartbeat files report who has a document open right now, aging out
   after a crash and removed on a clean exit.
 - Outside review round trip: export a clean copy with no history, then import
   the returned file as a review copy grown from exactly the version sent.
