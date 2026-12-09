@@ -1,84 +1,76 @@
 # Docuherence
 
 [![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgray)](#requirements)
+[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgray)](#what-you-need)
 ![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-arm64-black?logo=apple&logoColor=white)
 ![Intel](https://img.shields.io/badge/Intel-x86__64-black?logo=apple&logoColor=white)
 [![Release](https://img.shields.io/github/v/release/drabhikroy/docuherence)](https://github.com/drabhikroy/docuherence/releases/latest)
 
-**Branch freely. Merge with coherence.**
+**Every version of your Word documents, and everyone's work on them, kept safe on your own computer.**
 
-> **Public beta.** Docuherence 0.40.0 is the first public release. Everything described here is finished and tested; please keep a backup of anything important and report anything that seems wrong through [Issues](https://github.com/drabhikroy/docuherence/issues).
+> **Public beta.** This is the first public release of Docuherence. Everything described here works and has been tested. As with any new program, please keep a backup of anything important, and if something seems wrong, let me know through [Issues](https://github.com/drabhikroy/docuherence/issues).
 
-Version history and collaboration for Word documents, kept entirely on your own computer. Write in Word as you always have; every save becomes a version you can read, compare, name, or bring back. When several people work on the same document, everyone's work survives, and folding it together gives one document where each disagreement is shown both ways for you to decide.
+## What is Docuherence?
 
-Hosted services such as Simul Docs do this on their servers. Docuherence does it on your machine. There is no account, no server, and no network code anywhere in the application. Your documents and their entire history live in a folder you own.
+You keep writing in Word, just as you do now. Each time you save, Docuherence quietly keeps that version, with your name and the time. You can look back at any of them, see exactly what changed, and bring back anything you lost.
 
-![Docuherence Home in light mode. A welcome band greets you by name beside a small picture of two pages flowing into one. Below it, Pick up where you left off offers the document worked on last, then four tiles offer Bring in a Word file, Start a blank one, Open what someone sent, and Carry on practicing, since a practice with Jerry is under way. Your documents follow as rows under Today, with how each begins and who saved it last.](docs/images/screenshot-home.png)
+When other people work on the same document, Docuherence keeps everyone's work. Their changes come back to you beside yours, and where two people changed the same sentence, you see both and choose. Nothing anyone writes is thrown away.
 
-## What it does
+Everything stays on your computer. There is no account to make, nothing is sent to a server, and Docuherence never connects to the internet.
 
-**Starts simply.** Home offers four ways in: bring in a Word file you already have, start a blank document, open a file someone sent you, or practice with Jerry, a made up colleague. You can also drag a Word file or a .docu file straight onto the window. The Home button at the top left always brings you back.
+![Docuherence Home in dark mode. A welcome band greets you by name beside a small picture of two pages flowing into one. Below it, Pick up where you left off offers the document worked on last, then four tiles offer Bring in a Word file, Start a blank one, Open what someone sent, and Carry on practicing. Your documents follow, grouped under Today, each showing how it begins and who saved it last.](docs/images/screenshot-home.png)
 
-**Picks up where you left off.** Home opens with the document you worked on last, one press from being open again.
+## What you can do with it
 
-**Keeps your documents easy to tell apart.** Your documents are listed under when you last worked on them (today, yesterday, this week, and so on), or from A to Z. Each row shows how the document begins and who saved it last, and documents that share a name also show the day and time each was added. Searching shows only the matching documents, and finds words inside a document's opening as well as in its name. Press Command F, or Control F on Windows and Linux, to search from anywhere. Practice is never mixed in with your real work.
+**Get started in one click.** Home offers four ways to begin: bring in a Word file you already have, start a blank document, open a file someone sent you, or practice with Jerry. You can also drag a Word file onto the window. The Home button at the top left always brings you back.
 
-**Puts the document first.** An open document fills the window. The page sits in the middle, at the width its own section properties declare, and its paragraphs can be edited right there. Beside it, one panel holds the History, the Comments, and the People who have worked on it. Nothing else competes for the space: Home, at the top left, is one press away.
+**Find your documents quickly.** The document you worked on last waits at the top of Home. The rest are grouped by when you last worked on them, and each one shows its first few words, so two documents with the same name are easy to tell apart. To search, type in the box at the top, or press Command F (Control F on Windows and Linux).
 
-**Says what to do next.** When something needs you, one line above the page names the single most useful thing to do, with a button that does it: add your name, decide on changes, combine a colleague's waiting work, or see what changed since you last looked. When nothing does, the line steps aside.
+**Keep every version without thinking about it.** Press Edit to open a document in Word and work as usual. Every save becomes a new version. You can also type straight onto the page in Docuherence and press Save as a version. Until you save, the words you added are underlined and the words you removed are crossed out, so you can see what you changed.
 
-**Records versions automatically.** Add any .docx file, press Edit, and work normally. Each save becomes a version with your name and the time. Identical saves are skipped. Typing on the page is held until you press Save as a version, so a keystroke never becomes a version, and until then the words you added show underlined and the words you removed struck through. Editing rewrites only the text inside runs that already exist, so styles, numbering, tabs, and every other part of the package come through untouched.
+![An open document in dark mode. The page shows a grant proposal with a small colored badge beside each paragraph naming who last changed it. The panel on the right lists the versions, newest first, each with the name of the person who saved it.](docs/images/screenshot-document.png)
 
-![An open document. The page holds the practice picnic plan, with a colored mark beside each paragraph naming who last changed it. The panel on the right lists versions under day headings, and versions that came in from Jerry's copy say so.](docs/images/screenshot-document.png)
+**See what changed.** Pick any two versions, and Docuherence shows the differences word by word: new words underlined, removed words crossed out. This works even if Track Changes was turned off in Word. You can also save the comparison as a Word file, to share with someone who does not use Docuherence.
 
-**Lets you decide on changes in plain view.** Where two people changed the same words, or a colleague's work arrives marked, each place is laid out both ways, as it was and with the change, under the name of whoever made it. Choose one reading for each and save your decisions as one new version. The same marks are ordinary Word tracked changes, so Word's own Accept and Reject work too.
+**Bring back what you lost.** Go back to any earlier version, or bring back just one paragraph. Either way, the result is saved as a new version, so nothing in between is lost.
 
-**Shows who wrote what.** Who wrote this? puts a mark beside every paragraph naming the person who last changed it and when; pressing it opens that version. Each person keeps one color, and no two people share one. Work that came in through a combine, a settled change, or a paragraph brought back stays credited to the person who wrote it.
+**See who wrote what.** Press Who wrote this?, and a small colored badge appears beside every paragraph, showing who last changed it and when. Each person has their own color.
 
-**Compares any two versions, word by word.** Comparison reads the document XML directly, so changes appear even when Track Changes was switched off. Added text is underlined, removed text struck through, moved paragraphs marked as moved. Any comparison can be saved as a Word file with every difference marked as a tracked change, for people who do not use Docuherence.
+**Work with other people without losing anyone's work.** If two people write at the same time, each person's work is kept separately until you combine it. Changes to different paragraphs come together on their own. Where two people changed the same paragraph, you see both versions side by side, each with its writer's name, and choose the one to keep. These are the same tracked changes Word uses, so you can also accept or reject them in Word.
 
-**Brings back exactly what you need.** Go back to any whole version, or compare an older version with the page and bring back a single edited or removed paragraph. A paragraph a colleague removed can be brought back straight from See what changed, too. Either way the result is kept as a new version, and nothing in between is lost.
+**Know what to do next.** When something needs your attention, such as a colleague's work waiting to be combined, one line above the page tells you, with a button that does it.
 
-**Keeps parallel work apart until you want it together.** Two people writing at once produce two copies rather than one collision. Combining merges edits to different paragraphs silently; where the same paragraph changed on both sides, both readings are kept for you to decide. Pictures, hyperlinks, and embedded objects cross over with their paragraphs. People shows, for every copy, whether it holds work not yet combined.
+**Share in whichever way suits you.**
 
-**Never blocks a save.** If a collaborator's work arrives while you have the file open, your next save is kept on its own copy grown from the version you actually edited, rather than being refused or silently built on history you never saw.
+1. *Send one file.* Press Send to someone, and Docuherence makes a single file holding the document and its whole history. Email it, put it on a USB stick, or AirDrop it. The other person opens it with Open what someone sent, works on it, and sends it back the same way.
+2. *Use a shared folder.* Point everyone's Docuherence at the same folder, such as a network drive or a folder that Dropbox, OneDrive, or Google Drive already keeps in step. Work then travels on its own about twice a minute, and you can see when someone has the document open.
 
-**Collaborates two ways, both without a server.**
+Any number of people can work together, and everyone's work stays under their own name, even when it reaches you by way of someone else.
 
-1. *One file.* Press Send to someone and the document with its whole history becomes a single .docu file. Send it by email, a USB stick, or, between Macs, AirDrop. The recipient presses Open a file someone sent, works normally, and sends it back the same way. Their versions arrive under their own name.
-2. *A shared folder.* Point every machine at one common folder, such as a network drive or a folder some service already syncs. Work travels by itself about twice a minute, and you can see when someone is editing.
+**Never lose anything.** If you remove a document, it waits in Recently removed for 30 days, with every version. Back up everything saves all your documents and their versions in one file. Check my history reads back every version and tells you if anything is missing or damaged. The Word file you started from is never changed.
 
-There is no ceiling on collaborators, and attribution survives relaying: work by Carlos that reaches you by way of Priya still arrives under Carlos.
+**Learn as you go.** Help has a short guide for each task, and every guide has a Show me button that points to the real buttons on screen, one step at a time.
 
-**Never loses anything.** Removed documents wait in Recently removed, with every version, for 30 days. Back up everything saves every document and every version in one file, and restoring only ever adds what is missing. Check my history reads back every version and reports anything missing or damaged.
+**Practice with a colleague who answers back.** Practice with Jerry gives you a short picnic plan that Jerry Garcia, a made up colleague, works on with you in real time. Choose Guide me, step by step, and Docuherence tells you what to do at each step and why, and circles the button to press next. Or choose Let me explore on my own, and Jerry still responds to whatever you do, with a hint whenever you ask. Practice never touches your own documents and always starts fresh. When you finish, you can keep a copy, and it will appear with your documents.
 
-**Explains itself.** A short welcome greets the first run. Help holds task by task guides, and each has a Show me button that walks through the real controls with a calm ringed circle and a short card per step.
+**Uses plain words.** You see Version 1, Version 2, and so on. Work done at the same time shows up as a copy under the person's name, and bringing it together is called Combine. All the technical machinery stays out of sight.
 
-**Lets you practice with a colleague who answers back.** Practice with Jerry opens a short plan that Jerry Garcia, a made up colleague, works on with you in real time. Choose **Guide me, step by step**, and a strip above the page names each step, says what to do and why it matters, and the same calm ring sits on the very button to press next, moving as you go. Or choose **Let me explore on my own**, and Jerry still answers whatever you do, with a hint whenever you ask. Either way, nothing you do there can touch your own documents, and practice is never listed among them. There is only ever one practice plan, and it starts fresh each time. When you finish, you can keep a copy, which then appears under Your documents as a document of your own.
+## Good to know
 
-**Speaks plainly.** People see Version 1, 2, 3 and Milestone 1. Parallel work appears as copies under their owners' names. Folding work together is called Combine. Branches, refs, and three way merge stay under the hood.
+- The Windows and Linux versions are offered as a courtesy. They are not signed the way the Mac version is, and they are tested automatically rather than in daily use.
+- On Windows, Word locks a document while it is open. Work someone sends you during that time waits until you close it, then arrives. Nothing is lost.
+- There is no Word for Linux. On Linux, use LibreOffice, OnlyOffice, or WPS Office.
+- Changes that only move text or change its formatting are decided in Word rather than in Docuherence. Docuherence tells you when that is the case.
+- Docuherence compares documents paragraph by paragraph. Small changes inside a paragraph are still shown word by word.
+- Give everyone a different name. Two people with exactly the same name look like one person in a shared folder.
+- Docuherence can show that someone has a document open, but not where they are typing.
 
-## What it does not do
+## What you need
 
-- The Windows and Linux builds are provided as a courtesy. They are not code signed, and they are tested by the automated suite on each system rather than by daily use.
-- Microsoft Word on Windows locks a document while it is open. Work a collaborator sends while you have the file open in Word waits until you close it, then arrives. Nothing is lost in the meantime.
-- Microsoft Word has no Linux version. On Linux, use LibreOffice, OnlyOffice, or WPS Office.
-- Changes that move text or change its formatting are decided in Word rather than in Docuherence, which says so beside each one.
-- Comparison operates on paragraphs. A change to a single word inside a paragraph is shown word by word, but the unit of merge is the paragraph.
-- Two collaborators with exactly the same name are treated as one person in a shared folder. Give each person a distinct name.
-- Presence is coarse by design: it reports that a person has a document open, not where their cursor sits. A shared folder can honestly carry no more than that.
-
-## Requirements
-
-- **Mac:** macOS 13 Ventura or later, with Apple Silicon or an Intel processor.
+- **Mac:** macOS 13 Ventura or later, on Apple Silicon or Intel.
 - **Windows:** Windows 10 or 11, 64 bit.
-- **Linux:** a current 64 bit desktop distribution on an x86 processor.
-- On every system, a Word compatible editor that saves .docx in place.
-
-### Editors
-
-Any Word compatible editor that saves .docx in place works, and installed ones are detected automatically: Microsoft Word, LibreOffice, OnlyOffice, and WPS Office. Choose one under the arrow beside Edit, or in Settings. Apple Pages is deliberately excluded because it converts documents to its own format rather than saving the .docx back, which would break automatic versioning.
+- **Linux:** a recent 64 bit desktop version of Linux on an Intel or AMD processor.
+- A program that edits Word files and saves them as .docx: Microsoft Word, LibreOffice, OnlyOffice, or WPS Office. Docuherence finds the ones you have, and you can pick a different one with the arrow beside Edit, or in Settings. Apple Pages will not work, because it saves documents in its own format instead of as .docx.
 
 ## Install
 
@@ -93,20 +85,20 @@ Download the file for your computer from the [releases page](https://github.com/
 
 ### Mac
 
-Unzip the file and open Docuherence like any other application. It is signed with a Developer ID certificate and notarized by Apple, so it opens with a plain double click and no security warning.
+Unzip the file and open Docuherence as you would any other app. Apple has checked it, so it opens with a double click and no warning.
 
 ### Windows
 
-1. Right click the zip and choose Extract All.
-2. Open the extracted folder and double click `Docuherence.exe`.
-3. Windows shows a blue box titled "Windows protected your PC," because the application is not code signed. Choose More info, then Run anyway. This happens only the first time.
+1. Right click the zip file and choose Extract All.
+2. Open the folder that appears and double click `Docuherence.exe`.
+3. The first time, Windows shows a blue box titled "Windows protected your PC," because the app is not signed by Microsoft. Choose More info, then Run anyway. You will not see this again.
 
 ### Linux
 
-1. Open a terminal in the folder holding the download.
+1. Open a terminal in the folder where the download is.
 2. Unpack it and move into the new folder.
-3. Give the Chromium sandbox helper the ownership it needs. Some distributions, Ubuntu 24.04 among them, refuse to start the application without this. It is needed once.
-4. Start the application.
+3. Give the app's security helper the permission it needs. Some versions of Linux, including Ubuntu 24.04, will not start the app without this. You only need to do it once.
+4. Start the app.
 
 ```sh
 tar -xzf Docuherence-Linux-x64.tar.gz
@@ -118,44 +110,68 @@ sudo chmod 4755 chrome-sandbox
 
 ### Check that it works
 
-Once Docuherence is open, choose **Help**, then **Check that Docuherence works**. The window has two parts, and neither one opens or changes any of your own documents.
+Open Docuherence, choose **Help**, then **Check that Docuherence works**. There are two parts, and neither one opens or changes your own documents.
 
-**Part 1, the quick check.** Press **Start the quick check**. In about a second it tries every important part and marks each one Works or Did not work, in plain words. It plays out a short story between two made up people, Ada and Ben, in a private scratch folder: Ada brings a document in and saves it, sends it to Ben, both write, they disagree once, and Ada decides. Then backups, Recently removed, Check my history, and the refusal of a tampered file are each tried. Every outcome is compared with the exact answer written down in advance, so a pass means the result is right, not merely that something happened. The scratch folder is removed afterward.
+**Part 1, the quick check, takes about a second.** Press **Start the quick check**. Docuherence tries out each of its main features with two made up people, Ada and Ben, in a private scratch folder that is deleted afterward. Each result is compared with the exact answer it should give, then marked Works or Did not work.
 
-![The Check that Docuherence works window. Fourteen checks are listed, each with a green check mark and the word Works, followed by the line Everything works as intended.](docs/images/screenshot-check.png)
+![The Check that Docuherence works window in dark mode. Fourteen checks are listed, each with a green check mark and the word Works, followed by the line Everything works as intended.](docs/images/screenshot-check.png)
 
-**Part 2, the test drive with Jerry.** Press **Start the test drive** (the same practice as Practice with Jerry on Home, guided). Jerry Garcia, a made up colleague, shares a short picnic plan with you as **Sample: Test Drive** and works on it at the same time as you, for about five minutes. He answers whatever you do:
+**Part 2, a test drive with Jerry, takes about five minutes.** Press **Start the test drive**. It is the same as Practice with Jerry, with the guide turned on. You will:
 
-1. You change any sentence, in your own editor or on the page, and save.
-2. Jerry reads your change and, while you watch him at work beside the title, changes the very same line in his own copy, plus a small detail elsewhere. His copy arrives beside yours.
-3. You combine his work in. The line you both changed is kept both ways for you to decide; his other detail comes in by itself.
-4. You decide, then press Who wrote this? to see whose words are whose.
-5. Jerry tidies his copy and deletes a paragraph by mistake, and asks you to bring it back.
-6. You bring it back.
+1. Change any sentence, in Word or on the page, and save it.
+2. Watch Jerry read your change and, in his own copy, change the very same line, plus a small detail somewhere else.
+3. Combine his work into yours. The line you both changed is kept both ways for you to decide, and his other detail comes in on its own.
+4. Pick the version of that line you prefer, then press Who wrote this? to see whose words are whose.
+5. Find that Jerry has deleted a paragraph by mistake while tidying up.
+6. Bring the paragraph back.
 
-A strip above the page says what Jerry just said, the one thing to do next, and has a Show me button that points at it. Each step is also a check, read back from what was actually stored: your save was kept, his work arrived without touching yours, combining kept every word from both of you, your decision gave exactly the reading you chose, Who wrote this names the right person for each paragraph, and the lost paragraph came back word for word in its place. Jerry keeps a workspace of his own and sends his work in the same .docu files real colleagues send, so the test drive travels the same path real work does. If you take a route a check cannot judge exactly, such as typing the lost paragraph back by hand, it says Not tried rather than guessing. When you finish, keep a copy in your documents if you like; the practice plan itself is cleared so the next practice starts fresh. **Save the result** keeps a short text report of both parts to send with any question.
+Behind the scenes, each step is also checked against what Docuherence actually saved. If you do a step another way, such as typing the lost paragraph back yourself, that check says Not tried rather than guessing. **Save the result** keeps a short report you can send with any question.
 
-![Guided practice in progress. A strip above the page shows Jerry Garcia saying both versions of the line are on the page, six progress dots with two done, and Step 3 of 6, Settle a disagreement, with what to do and why. Below, the change to decide is shown both ways, ringed by a calm blue outline.](docs/images/screenshot-testdrive.png)
+![Guided practice in dark mode. A strip above the page shows Jerry Garcia's latest message, six progress dots with two done, and Step 3 of 6, Settle a disagreement, with what to do and why. Below, the line you both changed is shown both ways, circled by a calm blue outline.](docs/images/screenshot-testdrive.png)
 
-Practice documents never travel through a shared folder, so Jerry can never reach your real colleagues. Practice documents left by earlier versions of Docuherence are moved to Recently removed the first time this version opens, where they can still be brought back for 30 days.
+Practice documents never travel through a shared folder, so Jerry can never reach your real colleagues. If you used an earlier version of Docuherence, its old practice documents are moved to Recently removed the first time this version opens.
 
-The quick check also runs from a terminal against the installed application, printing each step and ending with 0 when everything passed:
+**From the Terminal.** If you are comfortable with the Terminal, the quick check can run there too. It prints each step and finishes with 0 when everything works.
 
 ```sh
 /Applications/Docuherence.app/Contents/MacOS/Docuherence --self-test
 ```
 
-On Linux, run `./Docuherence --self-test` from the application's folder. On Windows, run `Docuherence.exe --self-test` from the application's folder; Windows does not show the printed steps for a windowed application, so the result is the exit code, 0 when everything passed.
+On Linux, run `./Docuherence --self-test` from the app's folder. On Windows, run `Docuherence.exe --self-test` from the app's folder. Windows does not print the steps for an app like this one, so look at the exit code instead, which is 0 when everything works.
 
-## Your data
+## Where your work is kept
 
-Everything sits in one folder, whose place depends on the system:
+Everything Docuherence keeps is in one folder:
 
 - **Mac:** `~/Library/Application Support/Docuherence`
 - **Windows:** `%APPDATA%\Docuherence`
 - **Linux:** `~/.config/Docuherence`
 
-Inside it:
+The Word files you bring in stay where they are and are never changed. Docuherence works on its own copy.
+
+### Nothing is ever lost
+
+Every version, name, note, task, comment, and setting is saved the moment it happens, so it survives quitting, restarting, and even a crash. Removing a document moves it to Recently removed, with every version, where you can bring it back for 30 days. Only Clear for good deletes it, and your computer asks you to confirm first.
+
+### Privacy
+
+- Docuherence never connects to the internet. Latest Release in the menu opens the releases page in your web browser, which is your browser connecting, not Docuherence.
+- There is no account and no sign in. The only thing that identifies you is the name you choose.
+- Nothing is tracked, measured, or reported back.
+- Nothing leaves your computer unless you send it yourself.
+
+## Accessibility
+
+- Dark and light themes, matching your computer by default.
+- Five color modes for different kinds of color vision (standard, deuteranopia, protanopia, tritanopia, and grayscale), which recolor the whole app. In grayscale, people are told apart by lightness as well as by name.
+- Everything can be done with the keyboard alone.
+- Three text sizes: Standard, Larger, and Largest.
+- If your computer is set to reduce motion, Docuherence keeps still, and Show me uses a single still ring.
+- Windows that pop up keep the keyboard inside them, and put it back where it was when they close.
+
+## For developers
+
+### How documents are stored
 
 ```
 workspace/
@@ -171,29 +187,7 @@ workspace/
 settings.json            name, theme, text size, color vision mode, editor choice
 ```
 
-Content is stored compressed and addressed by hash, so a version identical to one already held is stored once, however many copies share it.
-
-### Nothing is ever lost
-
-Every version, name, note, task, comment, and setting is written to disk the moment it happens, and survives quitting, restarting, and crashing. Remove this document moves a document into Recently removed with every version, where it can be brought back for 30 days; only Clear for good, behind a confirmation from the system, deletes it. Neither ever touches your original file. On first launch, a workspace left by an earlier build of this application is carried forward automatically, with the original left in place as a safety copy.
-
-### Privacy
-
-- No network code. The application makes no outbound connections of any kind. Latest Release in the menu opens the releases page in your web browser, which is the browser connecting, not Docuherence.
-- No account, no sign in, and no identifier beyond the display name you choose.
-- No telemetry, no crash reporting, no analytics.
-- The only bytes that leave the machine are files you send yourself.
-
-## Accessibility
-
-- Dark and light themes, following the system by default.
-- Five color vision modes (standard, deuteranopia, protanopia, tritanopia, monochromacy) that recolor the whole application rather than only the comparison view. Under monochromacy, streams separate by lightness alone.
-- Every action reachable by keyboard, including the map, where each version is a focusable button.
-- Three text sizes: Standard, Larger, and Largest.
-- Motion respects the reduced motion system setting, and Show me holds still with a single ring.
-- Every dialog keeps keyboard focus inside it and returns focus where it was when it closes.
-
-## For developers
+Content is stored compressed and addressed by hash, so a version identical to one already held is stored once, however many copies share it. Editing on the page rewrites only the text inside runs that already exist, so styles, numbering, tabs, and every other part of the package come through untouched. Comparison reads the document XML directly, which is why changes appear even when Track Changes was off. On first launch, a workspace left by an earlier build is carried forward, with the original left in place as a safety copy.
 
 ### Project layout
 
