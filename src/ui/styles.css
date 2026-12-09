@@ -12,6 +12,7 @@
      asks for reduced motion. */
 
 :root {
+  color-scheme: light;
   --paper: #f7f6f2;
   --surface: #ffffff;
   --raised: #fdfcf9;
@@ -46,6 +47,7 @@
 }
 
 html[data-theme="dark"] {
+  color-scheme: dark;
   --paper: #16171b;
   --surface: #1e2026;
   --raised: #23252c;
@@ -510,8 +512,13 @@ body[data-view="document"] .main { overflow: hidden; }
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 10px 30px rgba(0, 0, 0, 0.10);
   font-family: var(--font-page); font-size: 14px; line-height: 1.6;
 }
-/* The page stays paper white in the dark theme, as a printed page would. */
-html[data-theme="dark"] .page { box-shadow: 0 0 0 1px #000000, 0 16px 40px rgba(0, 0, 0, 0.55); }
+/* In the dark theme the page goes dark too, so a long read does not glare.
+   It sits a step lighter than the desk around it, and every mark on it keeps
+   at least the contrast it has on the white page. */
+html[data-theme="dark"] .page {
+  background: #23252c; color: #e6e3da;
+  box-shadow: 0 0 0 1px #34363f, 0 16px 40px rgba(0, 0, 0, 0.55);
+}
 .page .para {
   margin: 0 0 12px; padding: 2px 6px; margin-left: -6px; margin-right: -6px;
   border-radius: 4px; outline: none; white-space: pre-wrap;
@@ -534,10 +541,23 @@ html[data-theme="dark"] .page { box-shadow: 0 0 0 1px #000000, 0 16px 40px rgba(
 .page .locked-note.linklike { color: #35509e; }
 .page .para.tracked ins { text-decoration: underline 2px; text-decoration-color: var(--lane); color: #1d1c19; background: color-mix(in srgb, var(--lane) 12%, #ffffff); }
 .page .para.tracked del { text-decoration: line-through 2px; text-decoration-color: var(--lane); color: #635f57; }
-/* Typing not saved yet, on the white page in every theme: added words
-   underlined on green, removed words struck through on rose. */
+/* Typing not saved yet: added words underlined on green, removed words
+   struck through on rose. The dark theme has its own shades below. */
 .page .para ins.mine { color: #14532d; background: #dcf5e3; text-decoration: underline 2px; text-decoration-color: #2f8f4e; }
 .page .para del.mine { color: #7f1d1d; background: #fbe3e3; text-decoration: line-through 2px; text-decoration-color: #b84040; }
+html[data-theme="dark"] .page .para:hover { background: rgba(147, 169, 232, 0.08); }
+html[data-theme="dark"] .page .para:focus { background: rgba(147, 169, 232, 0.11); box-shadow: inset 2px 0 0 #93a9e8; }
+html[data-theme="dark"] .page .para.edited { box-shadow: inset 3px 0 0 #d3ac4f; background: rgba(211, 172, 79, 0.10); }
+html[data-theme="dark"] .page .para.listed::before,
+html[data-theme="dark"] .page .locked-note { color: #a9a59b; }
+html[data-theme="dark"] .page .locked { background: #2b2d35; }
+html[data-theme="dark"] .page .locked-note.linklike { color: #93a9e8; }
+html[data-theme="dark"] .page .para.tracked ins { color: #f1eee6; background: color-mix(in srgb, var(--lane) 24%, #23252c); }
+html[data-theme="dark"] .page .para.tracked del { color: #a9a59b; }
+html[data-theme="dark"] .page .para ins.mine { color: #c4f1d1; background: #183a25; text-decoration-color: #5cc07f; }
+html[data-theme="dark"] .page .para del.mine { color: #f6c9c9; background: #47201f; text-decoration-color: #e47c7c; }
+html[data-theme="dark"] .doc-table td { border-color: #3a3d47; }
+html[data-theme="dark"] .whomark:hover { background: rgba(255, 255, 255, 0.08); }
 .doc-table { border-collapse: collapse; width: 100%; font-size: 13px; }
 .doc-table td { border: 1px solid #d4d1c7; padding: 4px 8px; vertical-align: top; }
 

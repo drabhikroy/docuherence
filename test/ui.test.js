@@ -882,3 +882,15 @@ test('the styles for Show me are all present', async () => {
     assert.ok(css.includes(rule), `${rule} is missing`);
   }
 });
+
+// The dark theme reaches the parts the browser draws itself, such as scroll
+// bars, and the page in an open document, which once stayed white.
+test('the dark theme covers scroll bars and the page', async () => {
+  const css = fs.readFileSync(new URL('../src/ui/styles.css', import.meta.url), 'utf8');
+  assert.match(css, /:root \{\s*color-scheme: light;/);
+  assert.match(css, /html\[data-theme="dark"\] \{\s*color-scheme: dark;/);
+  assert.match(css, /html\[data-theme="dark"\] \.page \{\s*background: #23252c;/);
+  for (const rule of ['ins.mine', 'del.mine', '.para.tracked ins', '.locked-note']) {
+    assert.ok(css.includes(`html[data-theme="dark"] .page .${rule.replace(/^\./, '')}`) || css.includes(`html[data-theme="dark"] .page .para ${rule}`), `dark ${rule} is missing`);
+  }
+});

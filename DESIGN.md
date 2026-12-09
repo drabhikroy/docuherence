@@ -70,7 +70,7 @@ A person who wonders whether the application works should not need a test plan. 
 
 ## Dark and light
 
-Both themes derive from one set of semantic tokens (paper, surface, ink, faint, line, accent), so every component adapts by construction. The page stays paper white in the dark theme, as a printed page would. The default follows the system setting (Apple HIG on appearance).
+Both themes derive from one set of semantic tokens (paper, surface, ink, faint, line, accent), so every component adapts by construction. In the dark theme the page goes dark too, a step lighter than the desk around it, so long reading does not glare, and native parts such as scroll bars follow the chosen theme through color-scheme. The default follows the system setting (Apple HIG on appearance).
 
 ## Motion
 

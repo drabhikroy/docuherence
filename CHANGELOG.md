@@ -106,6 +106,8 @@ safer.
 
 ### Changed
 
+- In the dark theme, the page of an open document is dark as well, and the
+  scroll bars follow the theme you choose rather than your computer's.
 - The interface speaks more plainly throughout: Send to someone, Open a file
   someone sent, Add a returned copy, Undo my typing, and shorter guides, each
   a few steps with what to expect after each.
