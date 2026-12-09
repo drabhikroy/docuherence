@@ -4,15 +4,162 @@ All notable changes to Docuherence are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.40.0] - 2026-12-08
+
+The first public beta. The window is laid out again around two places, Home
+and an open document, and several new tools make working with other people
+safer.
+
+### Added
+
+- Home: a welcome band with a small picture of what Docuherence does, the
+  document worked on last offered first, four compact ways to start (bring in
+  a Word file, start a blank one, open what someone sent, practice with
+  Jerry), then your documents, listed under when you last worked on them or
+  from A to Z. Each row shows how the document begins and who saved it last;
+  documents that share a name also show the day, and if need be the time, each
+  was added. Searching shows only the matching documents and also finds words
+  in a document's opening. A first run adds three pictures that explain how
+  Docuherence works.
+- A calmer top bar: the name on the left with a Home button beside it, search
+  in the middle, and one row of round buttons on the right for the shared
+  folder, Help, Settings, and your name. Command F, or Control F, goes
+  straight to search.
+- An open document fills the window, with no list of other documents down
+  the side; Home is one press away. The next step line appears only when
+  something needs you.
+- Typing on the page shows what changed until it is saved: added words
+  underlined, removed words struck through.
+- Each person keeps one color for the whole session, and no two people share
+  one.
+- Practice with Jerry: Jerry Garcia, a made up colleague, works on a practice
+  plan with you in real time. Guide me, step by step names each step, says
+  what to do and why, and rings the very button to press next with the same
+  calm ring Show me uses; Let me explore on my own keeps to what Jerry says,
+  with a hint on request. There is only ever one practice plan, it starts fresh
+  each time, and it is never listed among your documents. Finishing offers to
+  keep a copy, which then appears under Your documents.
+- In History, a version that came in from a colleague's copy says so, so two
+  versions with the same number are told apart.
+- An open document fills the window: the page in the middle, History,
+  Comments, and People in one panel beside it, and the other documents in a
+  list down the left.
+- The next step: one line above the page with the most useful thing to do now
+  and a button that does it, such as adding your name, deciding on changes,
+  or combining a colleague's waiting work.
+- Deciding on changes inside Docuherence. Tracked changes from a combine, from
+  a colleague's arriving work, or from Word are shown one place at a time, as
+  they were and with the change, under the name of whoever made each. The
+  choices are kept as one new version. Changes that move text or formatting
+  are left to Word.
+- Tracked changes on the page are shown as Word shows them, added words
+  underlined and removed words struck through in each person's color.
+- Who wrote this: beside every paragraph, the person who last changed it and
+  when. Pressing the mark opens that version. Work that arrives through a
+  combine, a settled change, or a paragraph brought back stays credited to
+  whoever wrote it.
+- Bring this back: comparing an older version with the page offers to put a
+  single edited or removed paragraph back, kept as a new version.
+- Save as a Word file from any comparison: the differences between two
+  versions as tracked changes, for anyone to open in Word.
+- People: who has worked on the document, how much, and whether any copy holds
+  work not yet combined, with Look first and Combine beside it.
+- Recently removed: removing a document moves it there with every version for
+  30 days, with Undo straight afterward and Bring back at any time.
+- Back up everything to one file, and restore from it. Restoring only adds what
+  is missing and checks each document as it would a file from a colleague.
+- Check my history: reads back every version of every document and reports
+  anything missing or damaged, by document, without changing anything.
+- Show me: each Help guide walks through the real controls it describes, with
+  a blue circle, a pointer, and a short card per step. The circle is ringed by
+  one still ring with slow arcs traveling along its outline, so it stays calm
+  around a wide row of cards as well as around a small button.
+- Check that Docuherence works, in Help, in Settings, on Home, and in the Help
+  menu. Its quick check plays out a short story between two made up people
+  with the application's own code in a private scratch folder, compares every
+  outcome with the exact answer written down in advance, and marks each of
+  fourteen steps Works or Did not work. The result can be saved as a short
+  report.
+- The test drive, the second part of the same window, guided practice with
+  Jerry as a check: Jerry Garcia, a made up colleague, shares a practice plan as Sample:
+  Test Drive and works on it alongside the person in real time. He changes the
+  same line they changed, so they meet a real disagreement, and later deletes
+  a paragraph by mistake for them to bring back. He keeps a workspace of his
+  own and sends his work in ordinary .docu files, and he shows as editing
+  while he works. A strip above the page says what he said, the one thing to
+  do next, and offers Show me. Each of six steps is checked from what was
+  actually stored; a route a check cannot judge exactly is reported as Not
+  tried rather than guessed. A test drive left part way carries on after the
+  application is opened again.
+- Drag a Word file or a .docu file onto the window to bring it in. A Word file
+  is copied in and never changed; a .docu file is offered with the same
+  question as Open a file someone sent.
+- Bring this back from See what changed: a paragraph a colleague removed can
+  be put back from the list of what arrived, without opening a comparison
+  first.
+- The same check from a terminal: `--self-test` on the installed application,
+  and `npm run check` from source, each ending with 0 when everything passed.
+  The release workflows run it on the packaged application before sharing it.
+- Text size in Settings: Standard, Larger, and Largest.
+- The history can open as a list or as the map of copies, remembered between
+  sessions.
 
 ### Changed
 
+- The interface speaks more plainly throughout: Send to someone, Open a file
+  someone sent, Add a returned copy, Undo my typing, and shorter guides, each
+  a few steps with what to expect after each.
+- The welcome is four short slides and ends with a walk around the window or
+  the practice document.
+- The comparison of two long documents that were rewritten completely now
+  takes well under a second, where it could take more than a minute.
+- Short paragraphs with one word changed now read as edited rather than as
+  one paragraph removed and another added, by also comparing the letters
+  of short paragraphs (Ukkonen, 1992).
+- Version numbers are worked out in one pass, so a very long history no longer
+  slows the window or exhausts its stack.
+- Times read in whole units, so ninety minutes ago reads as one hour ago.
+- What changed since you last looked counts only other people's versions, so
+  your own saves no longer swell the number.
+- The packaged Windows build runs the self check in its release workflow too,
+  as the Mac and Linux builds already did.
 - Every GitHub Action is pinned to a full commit, and Dependabot watches npm
   packages and the workflow actions.
 - The writing checks run the shared house standards from `house-standards/`,
-  the copy every app in the portfolio carries, with Docuherence's settings in
-  `standards.config.json`.
+  with Docuherence's settings in `standards.config.json`.
+- Packaging uses @electron/packager 20, and every workflow runs on Node 22.
+
+### Fixed
+
+- A colleague's file that still carried an older state of your own work
+  parked that older state on a dated side copy of your own document, a copy
+  nobody asked for that read as news. An older state of your own work now
+  brings nothing, as it should.
+- Combining could use an older shared version as its starting point when one
+  side reached it by a shorter path through an earlier combine, which turned
+  changes both people already shared into disagreements. The starting point is
+  now the newest version both sides share.
+
+### Security
+
+- The main process answers only requests from the application's own page.
+- Settings from the page are kept only in the shape the application reads
+  them; anything else is dropped before it is written.
+- Every name, title, comment, and task the page sends is checked for type and
+  length before it reaches the workspace.
+- Removing a document checks its id before any folder is touched.
+- Mac notarization signs in with an App Store Connect API key, which can be
+  revoked on its own and never exposes an account password. The key file
+  exists on the build machine only for the notarization step.
+- Practice documents never travel through a shared folder, so an invented
+  colleague's work can never reach real ones.
+- Files dropped on the window are read from the drop itself by the bridge, so
+  the page can never name a file of its own choosing.
+- A bundle is refused if a version or copy is named after the inner workings
+  of an object, if a version's parents are not a short list of plain ids, or
+  if its author, note, or name is not plain text of sensible length. Tasks and
+  comments in a bundle that carry anything but plain values are left out.
+- Build tools updated, clearing every advisory npm reports.
 
 ## [0.15.0] - 2026-11-03
 

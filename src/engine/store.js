@@ -72,6 +72,8 @@ export class Store {
   meta() { return readJson(path.join(this.dir, 'meta.json'), {}); }
   setMeta(m) { writeJson(path.join(this.dir, 'meta.json'), m); }
   commits() { return readJson(path.join(this.dir, 'commits.json'), {}); }
+  setCommits(c) { writeJson(path.join(this.dir, 'commits.json'), c); }
+  setRefs(r) { writeJson(path.join(this.dir, 'refs.json'), r); }
   refs() { return readJson(path.join(this.dir, 'refs.json'), { branches: {}, head: 'main', counters: {} }); }
   extras() { return readJson(path.join(this.dir, 'extras.json'), { tasks: [], discussions: [] }); }
   setExtras(e) { writeJson(path.join(this.dir, 'extras.json'), e); }
@@ -137,31 +139,33 @@ export class Store {
     writeJson(path.join(this.dir, 'refs.json'), refs);
   }
 
-  // Walks parent links from both heads to find the nearest shared ancestor,
-  // which becomes the base of a three way merge.
+  // The base of a three way merge: a shared ancestor of both heads that no
+  // other shared ancestor descends from. Taking merely the first shared
+  // ancestor found would sometimes pick an older one, when one side reaches it
+  // by a shorter path through an earlier combine, and every change made since
+  // would then look like a disagreement. Where two such ancestors exist, as
+  // after two people each combined the other's work, the most recent is used.
   mergeBase(idA, idB) {
     const commits = this.commits();
-    const seen = new Set();
-    let frontier = [idA];
-    while (frontier.length) {
-      const next = [];
-      for (const id of frontier) {
-        if (!id || seen.has(id)) continue;
+    const ancestors = (...starts) => {
+      const seen = new Set();
+      const walk = [...starts];
+      while (walk.length) {
+        const id = walk.pop();
+        if (!id || seen.has(id) || !commits[id]) continue;
         seen.add(id);
-        next.push(...(commits[id]?.parents || []));
+        walk.push(...(commits[id].parents || []));
       }
-      frontier = next;
-    }
-    let queue = [idB];
-    const visited = new Set();
-    while (queue.length) {
-      const id = queue.shift();
-      if (!id || visited.has(id)) continue;
-      visited.add(id);
-      if (seen.has(id)) return id;
-      queue.push(...(commits[id]?.parents || []));
-    }
-    return null;
+      return seen;
+    };
+    const ofA = ancestors(idA);
+    const shared = [...ancestors(idB)].filter(id => ofA.has(id));
+    if (!shared.length) return null;
+    // Everything older than some shared version, found in one walk.
+    const below = ancestors(...shared.flatMap(id => commits[id].parents || []));
+    const best = shared.filter(id => !below.has(id));
+    best.sort((x, y) => (commits[y].ts || 0) - (commits[x].ts || 0) || (x < y ? -1 : 1));
+    return best[0];
   }
 
   // History of one branch, newest first, following first parents so merge

@@ -11,22 +11,12 @@ import { Store, sha256 } from './store.js';
 import { readDocx, buildDocx, makeDocx, wrapTracked, wordLevelConflict,
          commentIdsIn, withoutComments, graftComments } from './docx.js';
 import { createTransplanter } from './transplant.js';
-import { compareBlocks } from './diff.js';
+import { compareBlocks, myersDiff, similarity, SAME_PARAGRAPH } from './diff.js';
 import { merge3 } from './merge.js';
 import { markChanges } from './tracked.js';
-import { similarity } from './diff.js';
+import { pendingChanges, settleChanges } from './settle.js';
+import { isPractice } from './practice.js';
 
-// Rebuilds a disagreement as one set of paragraphs with only the differing
-// words marked, or returns null when that cannot be done honestly.
-//
-// Two conditions have to hold. The two readings must line up paragraph for
-// paragraph, since pairing a different number of them would be guesswork
-// about which answers which. And each pair must still be recognisably the
-// same paragraph: below the threshold the two are not one paragraph edited
-// but two unrelated ones, and a word comparison of those produces a jumble
-// of shared articles and prepositions that reads as though both people wrote
-// nonsense.
-const SAME_PARAGRAPH = 0.35;
 
 // The longest a title or a copy name may run inside a working file name. Two
 // of these plus the brackets stay well inside the 255 characters most file
@@ -67,6 +57,53 @@ function withIncomingComments(item, tp) {
   return graftComments(item.xml, theirs);
 }
 
+// Document ids travel between machines inside bundles, so two people adding
+// documents on their own must not pick the same one. Sixty four random bits
+// make that vanishingly unlikely across any number of collaborators.
+function newDocId() {
+  return crypto.randomBytes(8).toString('hex');
+}
+
+// Copies everything one store holds that another lacks: stored content,
+// versions, copies, tasks, and comments. Nothing already in the receiving
+// store is changed, and a copy that went two ways keeps both lines.
+function joinHistories(from, into) {
+  for (const c of Object.values(from.commits())) {
+    if (!into.hasObject(c.blob) && from.hasObject(c.blob)) {
+      const p = into.objectPath(c.blob);
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+      fs.copyFileSync(from.objectPath(c.blob), p);
+    }
+  }
+  into.absorb(from.commits(), from.refs().branches);
+  const extras = into.extras();
+  const theirs = from.extras();
+  const haveTask = new Set(extras.tasks.map(t => t.id));
+  const haveNote = new Set(extras.discussions.map(d => d.id));
+  for (const t of theirs.tasks || []) if (!haveTask.has(t.id)) extras.tasks.push(t);
+  for (const d of theirs.discussions || []) if (!haveNote.has(d.id)) extras.discussions.push(d);
+  into.setExtras(extras);
+}
+
+// How long a removed document waits in Recently removed before it is cleared
+// away for good.
+export const KEEP_REMOVED_MS = 30 * 24 * 60 * 60 * 1000;
+
+// The opening words of a version, kept by content fingerprint so a list
+// refreshed many times a minute reads each version's text only once.
+const openings = new Map();
+function openingWords(store, blob) {
+  if (openings.has(blob)) return openings.get(blob);
+  let text = '';
+  try {
+    const words = readDocx(store.getObject(blob)).blocks.map(b => (b.text || '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+    text = words.slice(0, 3).join(' \u00b7 ').slice(0, 140);
+  } catch {}
+  if (openings.size > 2000) openings.clear();
+  openings.set(blob, text);
+  return text;
+}
+
 export class Workspace {
   constructor(root) {
     this.root = root;
@@ -93,12 +130,18 @@ export class Workspace {
         const refs = store.refs();
         const commits = store.commits();
         const head = commits[refs.branches[refs.head]];
+        const all = Object.values(commits);
         return {
           id: d, title: meta.title, archived: !!meta.archived,
           collection: meta.collection || null,
+          practice: isPractice(meta),
           branch: refs.head, branches: Object.keys(refs.branches),
           latest: head ? { label: head.label, ts: head.ts, author: head.author } : null,
-          versions: Object.keys(commits).length,
+          versions: all.length,
+          // When it came in, and how it begins: two things that tell apart
+          // documents sharing a title, which their titles cannot.
+          created: meta.created || (all.length ? Math.min(...all.map(c => c.ts || Infinity)) : null),
+          preview: head ? openingWords(store, head.blob) : '',
         };
       });
   }
@@ -131,13 +174,15 @@ export class Workspace {
     return path.join(this.root, 'working', docId, `${title} [${safe}].docx`);
   }
 
-  // Registers an existing .docx as a tracked document and records version one.
   // Builds a complete sample document so the whole application can be
   // explored alone, no second person required: several versions with notes,
   // a named draft, a published milestone, tasks, a discussion, and a
   // collaborator's branch that produces one clean merge and one honest
   // conflict when merged. Everything in it behaves exactly like real work.
-  createDemoDocument() {
+  // The practice document is written under the person's own name, so its
+  // history, marks, and colors read exactly as their real documents will.
+  createDemoDocument({ author } = {}) {
+    const me = author || 'You';
     const day = 86400000;
     const now = Date.now();
     const v = (title, opening, budget, timeline) => makeDocx([
@@ -151,9 +196,10 @@ export class Workspace {
       'The band plays six cities in July.',
       'Budget: 40,000 for travel and crew.',
       'Timeline: rehearsals in June, opening night July 3.'));
-    const docId = this.addDocument(tmp, { author: 'You', title: 'Sample: Summer Tour Plan' });
+    const docId = this.addDocument(tmp, { author: me, title: 'Sample: Summer Tour Plan' });
     fs.unlinkSync(tmp);
     const store = this.store(docId);
+    store.setMeta({ ...store.meta(), practice: true });
     const refs = () => store.refs();
     const add = (branch, buf, author, message, ts, extra = {}) => store.addCommit({
       blob: store.putObject(buf), parents: [refs().branches[branch]], branch,
@@ -171,16 +217,16 @@ export class Workspace {
       'The band plays seven cities in July.',
       'Budget: 40,000 for travel and crew.',
       'Timeline: rehearsals in June, opening night July 3.'),
-      'You', 'Added the seventh city', now - 5 * day);
+      me, 'Added the seventh city', now - 5 * day);
 
     const named = add('main', v('Summer Tour Plan',
       'The band plays seven cities in July.',
       'Budget: 45,000 for travel, crew, and insurance.',
       'Timeline: rehearsals in June, opening night July 3.'),
-      'You', 'Raised the budget to cover insurance', now - 4 * day);
+      me, 'Raised the budget to cover insurance', now - 4 * day);
     this.nameVersion(docId, named.id, 'Venue draft');
 
-    this.publish(docId, { author: 'You', ts: now - 3 * day });
+    this.publish(docId, { author: me, ts: now - 3 * day });
 
     // Jerry's branch grows from the milestone: one edit to a paragraph
     // nobody else touched (merges silently) and one to the timeline that
@@ -196,7 +242,7 @@ export class Workspace {
       'The band plays seven cities in July.',
       'Budget: 45,000 for travel, crew, and insurance.',
       'Timeline: rehearsals begin June 10, opening night July 5.'),
-      'You', 'Firmed up the rehearsal start', now - day / 2);
+      me, 'Firmed up the rehearsal start', now - day / 2);
     store.setHead('main');
     this.checkout(docId, 'main');
 
@@ -204,14 +250,15 @@ export class Workspace {
     const t2 = this.addTask(docId, { text: 'Book rehearsal space for June' });
     this.setTaskDone(docId, t2.id, true);
     this.addComment(docId, { author: 'Jerry Garcia', text: 'Opening July 3 is too soon. My copy has an alternative date; take a look when you can.', versionId: named.id });
-    this.addComment(docId, { author: 'You', text: 'When we combine your copy, the document will show both dates so we can pick one together.' });
+    this.addComment(docId, { author: me, text: 'When we combine your copy, the document will show both dates so we can pick one together.' });
     return docId;
   }
 
+  // Registers an existing .docx as a tracked document and records version one.
   addDocument(filePath, { author, title } = {}) {
     const buf = fs.readFileSync(filePath);
     readDocx(buf); // validates the file before anything is written
-    const docId = crypto.randomUUID().slice(0, 8);
+    const docId = newDocId();
     const dir = path.join(this.root, 'repos', docId);
     const store = Store.init(dir, {
       title: title || path.basename(filePath, path.extname(filePath)),
@@ -228,7 +275,7 @@ export class Workspace {
     // Start with a blank page. The title is stored in the document metadata,
     // not written into the body.
     const buf = makeDocx(['']);
-    const docId = crypto.randomUUID().slice(0, 8);
+    const docId = newDocId();
     const dir = path.join(this.root, 'repos', docId);
     const store = Store.init(dir, { title, created: Date.now() });
     const blob = store.putObject(buf);
@@ -390,7 +437,7 @@ export class Workspace {
     const commits = store.commits();
     if (!commits[commitId]) throw new Error('Unknown version');
     commits[commitId].message = message;
-    fs.writeFileSync(path.join(store.dir, 'commits.json'), JSON.stringify(commits, null, 1));
+    store.setCommits(commits);
   }
 
   nameVersion(docId, commitId, name) {
@@ -398,7 +445,7 @@ export class Workspace {
     const commits = store.commits();
     if (!commits[commitId]) throw new Error('Unknown version');
     commits[commitId].name = name;
-    fs.writeFileSync(path.join(store.dir, 'commits.json'), JSON.stringify(commits, null, 1));
+    store.setCommits(commits);
   }
 
   // Reverting records the old content as a new version on top, so nothing is
@@ -556,8 +603,72 @@ export class Workspace {
     store.setMeta(meta);
   }
 
-  deleteDocument(docId) {
-    fs.rmSync(path.join(this.root, 'repos', docId), { recursive: true, force: true });
+  // Removing a document moves its whole history into Recently removed rather
+  // than deleting it, so a slip of the hand costs nothing. The working files
+  // stay where they are. Removed documents are cleared away for good after
+  // KEEP_REMOVED_MS, or sooner if the person empties them by hand.
+  removedRoot() { return path.join(this.root, 'removed'); }
+
+  removeDocument(docId) {
+    const store = this.store(docId);
+    const meta = store.meta();
+    fs.mkdirSync(this.removedRoot(), { recursive: true });
+    const target = path.join(this.removedRoot(), docId);
+    // A document removed, brought back, and removed again replaces the older
+    // removal, which holds nothing the newer one lacks.
+    fs.rmSync(target, { recursive: true, force: true });
+    fs.renameSync(store.dir, target);
+    fs.writeFileSync(path.join(target, 'removed.json'),
+      JSON.stringify({ title: meta.title, removed: Date.now() }, null, 1));
+  }
+
+  listRemoved() {
+    const dir = this.removedRoot();
+    if (!fs.existsSync(dir)) return [];
+    return fs.readdirSync(dir)
+      .filter(d => /^[A-Za-z0-9_-]{1,64}$/.test(d))
+      .map(d => {
+        let note = {};
+        try { note = JSON.parse(fs.readFileSync(path.join(dir, d, 'removed.json'), 'utf8')); } catch {}
+        const commits = new Store(path.join(dir, d)).commits();
+        return {
+          id: d,
+          title: note.title || new Store(path.join(dir, d)).meta().title || 'Untitled',
+          removed: Number(note.removed) || 0,
+          versions: Object.keys(commits).length,
+        };
+      })
+      .sort((a, b) => b.removed - a.removed);
+  }
+
+  // Brings a removed document back. If the same document has since returned
+  // some other way, such as a collaborator sending it again, the two
+  // histories are joined rather than one replacing the other.
+  restoreRemoved(docId) {
+    this.store(docId);
+    const from = path.join(this.removedRoot(), docId);
+    if (!fs.existsSync(path.join(from, 'meta.json'))) throw new Error('That document is no longer in Recently removed');
+    const to = path.join(this.root, 'repos', docId);
+    fs.rmSync(path.join(from, 'removed.json'), { force: true });
+    if (!fs.existsSync(path.join(to, 'meta.json'))) {
+      fs.renameSync(from, to);
+      return docId;
+    }
+    joinHistories(new Store(from), new Store(to));
+    fs.rmSync(from, { recursive: true, force: true });
+    return docId;
+  }
+
+  // Clears removed documents for good: one by id, or every one removed
+  // before a given moment.
+  purgeRemoved({ docId = null, before = Infinity } = {}) {
+    let cleared = 0;
+    for (const r of this.listRemoved()) {
+      if (docId ? r.id !== docId : !(r.removed < before)) continue;
+      fs.rmSync(path.join(this.removedRoot(), r.id), { recursive: true, force: true });
+      cleared++;
+    }
+    return cleared;
   }
 
   exportVersion(docId, commitId, outPath) {
@@ -565,6 +676,236 @@ export class Workspace {
     const commit = store.commits()[commitId];
     fs.writeFileSync(outPath, store.getObject(commit.blob));
     return outPath;
+  }
+
+  // ---- Who wrote this ------------------------------------------------------
+  // For each paragraph of the latest version of a copy, the version that last
+  // changed it: who saved it and when. This is the blame view programmers
+  // know, worked out over paragraphs.
+  //
+  // The walk starts at the newest version with every paragraph unexplained
+  // and steps back one version at a time. A paragraph that is identical in
+  // the version before is handed back to it; one that is not was written in
+  // this version. A combined version has two versions before it, and a
+  // paragraph found unchanged in either goes back along that line, so work
+  // that came in through a combine is credited to the person who wrote it,
+  // not to whoever pressed Combine. Paragraphs still unexplained when the
+  // walk reaches the first version were written there.
+  whoWrote(docId, branch = null, { limit = 400 } = {}) {
+    const store = this.store(docId);
+    const commits = store.commits();
+    const refs = store.refs();
+    const headId = refs.branches[branch || refs.head];
+    if (!headId) return [];
+    const blocksOf = new Map();
+    const read = (id) => {
+      if (!blocksOf.has(id)) {
+        try { blocksOf.set(id, readDocx(store.getObject(commits[id].blob)).blocks.map(b => b.key ?? b.text)); }
+        catch { blocksOf.set(id, null); }
+      }
+      return blocksOf.get(id);
+    };
+    const head = read(headId);
+    if (!head) return [];
+    const credit = new Array(head.length).fill(null);
+    // Each entry: a version, and which of its paragraphs stand for which
+    // paragraphs of the newest version.
+    let frontier = [{ id: headId, map: new Map(head.map((_, i) => [i, i])) }];
+    let steps = 0;
+    const describe = (id) => ({ commitId: id, author: commits[id].author || '', ts: commits[id].ts || 0 });
+    // Everything older than a version, newest first, found once per version.
+    const olderThan = new Map();
+    const ancestorsOf = (id) => {
+      if (olderThan.has(id)) return olderThan.get(id);
+      const seen = new Set();
+      const walk = [...(commits[id].parents || [])];
+      while (walk.length) {
+        const x = walk.pop();
+        if (!x || seen.has(x) || !commits[x]) continue;
+        seen.add(x);
+        walk.push(...(commits[x].parents || []));
+      }
+      const list = [...seen].sort((a, b) => (commits[b].ts || 0) - (commits[a].ts || 0)).slice(0, limit);
+      olderThan.set(id, list);
+      return list;
+    };
+    const earliestHolder = (id, key) => {
+      for (const older of ancestorsOf(id)) {
+        const blocks = read(older);
+        const at = blocks ? blocks.indexOf(key) : -1;
+        if (at !== -1) return { id: older, at };
+      }
+      return null;
+    };
+    while (frontier.length && steps < limit) {
+      // Newest first, so a paragraph is handed back along the most recent line.
+      frontier.sort((x, y) => (commits[y.id].ts || 0) - (commits[x.id].ts || 0));
+      const { id, map } = frontier.shift();
+      steps++;
+      const mine = read(id);
+      const parents = (commits[id].parents || []).filter(p => commits[p]);
+      const left = new Map(map);
+      for (const p of parents) {
+        const older = read(p);
+        if (!older || !left.size) continue;
+        const handed = new Map();
+        for (const step of myersDiff(older, mine)) {
+          if (step.op !== 'eq' || !left.has(step.b)) continue;
+          handed.set(step.a, left.get(step.b));
+          left.delete(step.b);
+        }
+        if (!handed.size) continue;
+        const queued = frontier.find(f => f.id === p);
+        if (queued) for (const [k, v] of handed) queued.map.set(k, v);
+        else frontier.push({ id: p, map: handed });
+      }
+      // A paragraph new to this version may still be someone else's words:
+      // a disagreement settled in their favor, or an older version brought
+      // back. If the same paragraph stands in an earlier version reachable
+      // from here, it goes back to the newest such version instead.
+      for (const [at, target] of left) {
+        const earlier = earliestHolder(id, mine[at]);
+        if (!earlier) { credit[target] = describe(id); continue; }
+        const queued = frontier.find(f => f.id === earlier.id);
+        if (queued) queued.map.set(earlier.at, target);
+        else frontier.push({ id: earlier.id, map: new Map([[earlier.at, target]]) });
+      }
+    }
+    // Anything the limit cut off belongs to the oldest version reached.
+    for (const f of frontier) for (const target of f.map.values()) {
+      if (!credit[target]) credit[target] = { ...describe(f.id), atLeast: true };
+    }
+    return credit;
+  }
+
+  // ---- Bringing back part of an older version -----------------------------
+  // Puts one paragraph of an older version back into the latest version of
+  // the copy being viewed, and records that as a new version. The paragraph
+  // is located by a comparison of the two, so the caller names it by the row
+  // the comparison showed: an edited paragraph is put back in place of its
+  // newer form, and a removed one goes back after the paragraph it used to
+  // follow. Pictures and links inside it come across with it.
+  bringBack(docId, olderId, row, { author } = {}) {
+    const store = this.store(docId);
+    const commits = store.commits();
+    const refs = store.refs();
+    const branch = refs.head;
+    const headId = refs.branches[branch];
+    if (!commits[olderId] || !commits[headId]) throw new Error('Unknown version');
+    const older = readDocx(store.getObject(commits[olderId].blob));
+    const now = readDocx(store.getObject(commits[headId].blob));
+    const { rows } = compareBlocks(older.blocks, now.blocks);
+    const match = rows.find(r => r.a === row.a && r.type === row.type
+      && (row.b === undefined || r.b === row.b));
+    if (!match || !['edited', 'deleted', 'movedFrom'].includes(match.type)) {
+      throw new Error('That paragraph cannot be brought back from here');
+    }
+    const tp = createTransplanter(now.zip, older.zip);
+    const incoming = tp.remapBlock(older.blocks[match.a].xml);
+    const out = now.blocks.map(b => b.xml);
+    if (match.type === 'edited') {
+      out[match.b] = incoming;
+    } else {
+      // After the nearest earlier paragraph that both versions share.
+      let at = 0;
+      for (const r of rows) {
+        if (r.type === 'same' && r.a < match.a) at = Math.max(at, r.b + 1);
+        if (r.type === 'commented' && r.a < match.a) at = Math.max(at, r.b + 1);
+      }
+      out.splice(at, 0, incoming);
+    }
+    tp.finalize();
+    const buf = buildDocx(now, out);
+    const c = store.addCommit({
+      blob: store.putObject(buf), parents: [headId], branch,
+      author: author || 'me',
+      message: `Brought back a paragraph from the version ${commits[olderId].author || 'someone'} saved on `
+        + new Date(commits[olderId].ts).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }),
+    });
+    this.checkout(docId, branch);
+    return c;
+  }
+
+  // ---- Change report -------------------------------------------------------
+  // A Word file holding the newer of two versions with every difference from
+  // the older marked as a tracked change under the name of whoever saved the
+  // newer one. Anyone can read it in Word without Docuherence. Returns null
+  // when the two read the same.
+  changeReport(docId, olderId, newerId) {
+    const store = this.store(docId);
+    const commits = store.commits();
+    if (!commits[olderId] || !commits[newerId]) throw new Error('Unknown version');
+    return markChanges(store.getObject(commits[olderId].blob),
+      store.getObject(commits[newerId].blob), commits[newerId].author || 'Docuherence');
+  }
+
+  // ---- Settling tracked changes --------------------------------------------
+  // The changes waiting for a decision in the latest version of the copy
+  // being viewed.
+  pendingChanges(docId) {
+    const store = this.store(docId);
+    const refs = store.refs();
+    const head = store.commits()[refs.branches[refs.head]];
+    if (!head) return [];
+    return pendingChanges(store.getObject(head.blob));
+  }
+
+  // Applies decisions and records the result as one new version. Returns
+  // null when no decision applied.
+  settle(docId, decisions, { author } = {}) {
+    const store = this.store(docId);
+    const commits = store.commits();
+    const refs = store.refs();
+    const branch = refs.head;
+    const headId = refs.branches[branch];
+    if (!commits[headId]) throw new Error('There is no version to settle yet');
+    const buf = settleChanges(store.getObject(commits[headId].blob), decisions || {});
+    if (!buf) return null;
+    const count = Object.keys(decisions || {}).length;
+    const c = store.addCommit({
+      blob: store.putObject(buf), parents: [headId], branch,
+      author: author || 'me',
+      message: `Settled ${count} change${count === 1 ? '' : 's'}`,
+    });
+    this.checkout(docId, branch);
+    return c;
+  }
+
+  // ---- Checking the history ------------------------------------------------
+  // Reads back everything stored for every document and confirms it is whole:
+  // every version's content is present, unpacks, and still matches the
+  // fingerprint it was filed under, every earlier version a version names is
+  // there, and every copy points at a version that exists. Problems are
+  // reported in words, never repaired silently.
+  verify() {
+    const report = { documents: 0, versions: 0, problems: [] };
+    for (const d of this.listDocuments()) {
+      report.documents++;
+      const store = this.store(d.id);
+      const commits = store.commits();
+      const refs = store.refs();
+      const checked = new Set();
+      for (const [id, c] of Object.entries(commits)) {
+        report.versions++;
+        for (const p of c.parents || []) {
+          if (!commits[p]) report.problems.push({ docId: d.id, title: d.title, what: 'missing-earlier', commitId: id });
+        }
+        if (checked.has(c.blob)) continue;
+        checked.add(c.blob);
+        try {
+          if (sha256(store.getObject(c.blob)) !== c.blob) throw new Error('mismatch');
+        } catch (err) {
+          report.problems.push({
+            docId: d.id, title: d.title, commitId: id,
+            what: fs.existsSync(store.objectPath(c.blob)) ? 'damaged' : 'missing',
+          });
+        }
+      }
+      for (const [name, head] of Object.entries(refs.branches)) {
+        if (!commits[head]) report.problems.push({ docId: d.id, title: d.title, what: 'copy-without-version', branch: name });
+      }
+    }
+    return report;
   }
 
   // Tasks and discussions live beside the version graph and travel inside

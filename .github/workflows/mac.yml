@@ -7,16 +7,18 @@ name: Mac builds
 # a release tag as well, it builds that tag and attaches the builds to that
 # release.
 #
-# The certificate and the Apple account details come from repository secrets:
+# The certificate and the notarization key come from repository secrets:
 #   APPLE_CERTIFICATE_P12       the Developer ID Application certificate and its
 #                               private key, exported as a .p12 file and
 #                               encoded with base64
 #   APPLE_CERTIFICATE_PASSWORD  the password chosen when the .p12 was exported
 #   APPLE_SIGNING_IDENTITY      the certificate's full name, such as
 #                               "Developer ID Application: Name (TEAMID)"
-#   APPLE_ID                    the Apple ID that owns the developer account
-#   APPLE_APP_SPECIFIC_PASSWORD an app specific password for that Apple ID
-#   APPLE_TEAM_ID               the ten character team identifier
+#   APPLE_API_KEY_P8            the App Store Connect API key's .p8 file,
+#                               encoded with base64
+#   APPLE_API_KEY_ID            that key's ID, ten characters
+#   APPLE_API_ISSUER            the issuer ID shown above the list of keys
+# No Apple ID or app specific password is used anywhere.
 on:
   workflow_dispatch:
     inputs:
@@ -99,13 +101,24 @@ jobs:
           rm -f "$RUNNER_TEMP/certificate.p12"
           security find-identity -v -p codesigning "$KEYCHAIN"
 
+      # Notarization signs in with the App Store Connect API key. The .p8 file
+      # is written to the run's own temporary folder only for this step and
+      # removed straight after, whether notarization succeeds or not.
       - name: Sign and notarize
         env:
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-        run: node build/sign-and-notarize.js dist/${{ matrix.folder }}/Docuherence.app
+        run: |
+          if [ -z "$API_KEY_P8" ]; then
+            echo "The APPLE_API_KEY_P8 secret is not set." >&2
+            exit 1
+          fi
+          export APPLE_API_KEY="$RUNNER_TEMP/AuthKey.p8"
+          trap 'rm -f "$APPLE_API_KEY"' EXIT
+          echo "$API_KEY_P8" | base64 --decode > "$APPLE_API_KEY"
+          node build/sign-and-notarize.js dist/${{ matrix.folder }}/Docuherence.app
 
       # The checks a person would run by hand: the signature is intact, the
       # notarization ticket is attached, Gatekeeper accepts the application,
@@ -120,6 +133,13 @@ jobs:
           grep -E 'RunAsNode is Disabled' fuses.txt
           grep -E 'EnableNodeOptionsEnvironmentVariable is Disabled' fuses.txt
           grep -E 'EnableNodeCliInspectArguments is Disabled' fuses.txt
+
+      # The signed, notarized application runs its own self check, the same
+      # one a person runs from Help, and the build stops here if any step
+      # fails. The runner is Apple Silicon, so only that build can start.
+      - name: Self check the built application
+        if: matrix.arch == 'arm64'
+        run: '"dist/${{ matrix.folder }}/Docuherence.app/Contents/MacOS/Docuherence" --self-test'
 
       # ditto keeps the signature intact where zip can damage it.
       - name: Archive

@@ -15,7 +15,7 @@ const out = path.join(root, 'build', 'app');
 // beside the real sources. They are not part of the application, and shipping
 // them would put stale code inside every installed copy.
 const leftover = /\.backup\d*$/;
-const keep = (src) => !leftover.test(src) && !src.includes('__pycache__');
+const keep = (src) => !leftover.test(src) && !src.includes('__pycache__') && !src.endsWith('.DS_Store');
 
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(path.join(out, 'node_modules'), { recursive: true });

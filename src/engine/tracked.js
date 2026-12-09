@@ -9,13 +9,8 @@
 // difference inside it, not once struck out and again in full below.
 
 import { readDocx, buildDocx, wrapTracked, wordLevelConflict } from './docx.js';
-import { compareBlocks, similarity } from './diff.js';
+import { compareBlocks, similarity, SAME_PARAGRAPH } from './diff.js';
 import { createTransplanter } from './transplant.js';
-
-// Below this similarity two paired paragraphs are treated as unrelated rather
-// than as one paragraph edited. A word-level diff between unrelated text marks
-// every common word and is unreadable. The merge uses the same threshold.
-const SAME_PARAGRAPH = 0.35;
 
 // Returns the longest subsequence of paired paragraphs whose old positions
 // increase along with their new ones. These can be marked in place. The input

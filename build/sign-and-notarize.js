@@ -17,28 +17,28 @@
 //      Copy the line that reads:
 //        "Developer ID Application: Your Name (TEAMID)"
 //
-//   3. Generate an app-specific password at appleid.apple.com, under
-//      Sign-In and Security > App-Specific Passwords. This is not your
-//      Apple ID password; it exists so a script never needs that.
+//   3. Notarization signs in with an App Store Connect API key, so no Apple
+//      ID password is ever involved. Create one at App Store Connect >
+//      Users and Access > Integrations > App Store Connect API (a Team key
+//      with the Developer role is enough), download its AuthKey_XXXXXXXXXX.p8
+//      file once, and keep it outside any synced or committed folder. Note
+//      the key ID and the issuer ID shown above the list of keys.
 //
-//   4. Notarization needs credentials, which come from one of two places.
-//      A notarytool profile saved in the keychain keeps the password out of
-//      the environment and shell history. Save one once with
-//      `xcrun notarytool store-credentials`, then export its name:
-//        export APPLE_KEYCHAIN_PROFILE="Scrippy"
-//      Otherwise export the Apple ID details instead:
-//        export APPLE_ID="you@example.com"
-//        export APPLE_APP_SPECIFIC_PASSWORD="xxxx-xxxx-xxxx-xxxx"
-//        export APPLE_TEAM_ID="YOURTEAMID"
-//      Either way, export the identity from step 2. Never write any of these
-//      into a file that gets committed:
+//   4. Export where the key is and what it is called, plus the identity
+//      from step 2. Never write any of these into a file that gets committed:
+//        export APPLE_API_KEY="$HOME/.appstoreconnect/AuthKey_XXXXXXXXXX.p8"
+//        export APPLE_API_KEY_ID="XXXXXXXXXX"
+//        export APPLE_API_ISSUER="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
 //        export APPLE_SIGNING_IDENTITY="Developer ID Application: Your Name (YOURTEAMID)"
+//      A notarytool profile saved in the keychain with
+//      `xcrun notarytool store-credentials` works too: export its name as
+//      APPLE_KEYCHAIN_PROFILE in place of the three APPLE_API_ values.
 //
 //   5. Install the two packages this script uses:
 //        npm install --save-dev @electron/osx-sign @electron/notarize
 //
-// The Mac builds workflow on GitHub runs this same script, with the same four
-// variables taken from repository secrets, so none of the setup above is
+// The Mac builds workflow on GitHub runs this same script, with the key and
+// its two IDs taken from repository secrets, so none of the setup above is
 // needed for a release made there.
 //
 // Usage, once packaging has produced the .app:
@@ -60,19 +60,23 @@ if (!appPath) {
   process.exit(1);
 }
 
-// Notarization credentials come from one of two places. A notarytool profile
-// saved in the keychain, named by APPLE_KEYCHAIN_PROFILE, keeps the password
-// out of the environment and out of shell history. Without one, the Apple ID,
-// app specific password, and team identifier are read from the environment,
-// which is how the build on GitHub's machines supplies them.
+// Notarization signs in with an App Store Connect API key: the .p8 file named
+// by APPLE_API_KEY, with its key ID and issuer ID. A key can be revoked on its
+// own and never exposes an account password, which is why it is used rather
+// than an Apple ID. A notarytool profile saved in the keychain, named by
+// APPLE_KEYCHAIN_PROFILE, is accepted instead where one already exists.
 const profile = process.env.APPLE_KEYCHAIN_PROFILE;
 const required = profile
   ? ['APPLE_SIGNING_IDENTITY']
-  : ['APPLE_ID', 'APPLE_APP_SPECIFIC_PASSWORD', 'APPLE_TEAM_ID', 'APPLE_SIGNING_IDENTITY'];
+  : ['APPLE_API_KEY', 'APPLE_API_KEY_ID', 'APPLE_API_ISSUER', 'APPLE_SIGNING_IDENTITY'];
 const missing = required.filter((name) => !process.env[name]);
 if (missing.length) {
   console.error(`Missing environment variable${missing.length === 1 ? '' : 's'}: ${missing.join(', ')}`);
   console.error('See the setup steps in the comment at the top of this file.');
+  process.exit(1);
+}
+if (!profile && !fs.existsSync(process.env.APPLE_API_KEY)) {
+  console.error(`No key file at APPLE_API_KEY: ${process.env.APPLE_API_KEY}`);
   process.exit(1);
 }
 
@@ -117,9 +121,9 @@ await notarize(profile
   ? { appPath: workAppPath, keychainProfile: profile }
   : {
     appPath: workAppPath,
-    appleId: process.env.APPLE_ID,
-    appleIdPassword: process.env.APPLE_APP_SPECIFIC_PASSWORD,
-    teamId: process.env.APPLE_TEAM_ID,
+    appleApiKey: process.env.APPLE_API_KEY,
+    appleApiKeyId: process.env.APPLE_API_KEY_ID,
+    appleApiIssuer: process.env.APPLE_API_ISSUER,
   });
 console.log('Notarized.');
 

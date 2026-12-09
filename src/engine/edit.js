@@ -13,7 +13,8 @@
 // silently mangled. A person can still read them in place and open the
 // document in their editor to change them.
 
-import { splitBody, readDocx, buildDocx, decodeEntities, encodeEntities } from './docx.js';
+import { readDocx, buildDocx, decodeEntities, encodeEntities } from './docx.js';
+import { revisionSegments } from './settle.js';
 
 // Markup that makes a block unsafe to edit at the text level: revision marks
 // (including pPrChange and rPrChange, which record tracked formatting
@@ -134,12 +135,17 @@ function modelBlock(blockXml, index) {
   const listed = /<w:numPr>/.test(props);
   const runs = paragraphRuns(blockXml);
   const unsafe = UNSAFE.test(blockXml);
+  // Tracked changes are laid out as they would read in Word, inserted words
+  // underlined and removed ones struck through, each with its author, so the
+  // page shows what is waiting rather than one reading of it.
+  const tracked = /<w:(?:ins|del)\b/.test(blockXml);
 
   return {
     index,
     kind: 'paragraph',
     editable: !unsafe,
-    reason: unsafe ? 'tracked or embedded content' : '',
+    reason: tracked ? 'tracked changes' : unsafe ? 'embedded content' : '',
+    segments: tracked ? revisionSegments(blockXml) : null,
     style,
     heading: headingLevel(style),
     justify: ['center', 'right', 'both'].includes(justify) ? justify : 'left',

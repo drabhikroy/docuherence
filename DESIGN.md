@@ -2,75 +2,101 @@
 
 This document records why the interface looks and behaves the way it does, with the research each choice rests on.
 
-## The braid map
+## Who it is for
 
-The document's default view is a storyline: each copy a colored stream, versions as dots, combines as streams meeting, milestones as gold diamonds. Storyline layouts are the narrative visualization literature's answer for showing parallel actors over time to general audiences (Segel and Heer, 2010, on narrative visualization; Tanahashi and Ma, 2012, on storyline layout), and the metro map metaphor behind them has repeatedly proven legible to people with no technical background. Every dot is a focusable button; choosing one opens that version's card, with its actions, beneath the map, so the picture is the interface rather than an illustration beside it. Encoding is split deliberately: streams answer which copy, dot fills answer which person (a stable hash of the name keeps each collaborator's color identical everywhere, with no registry to sync), and combined versions keep their saver's single color, with the tooltip naming whose work flowed in, because blended colors are noise where a sentence is signal. The list stays one toggle away for people who prefer reading to tracing, and comparison happens there.
+Docuherence is meant to be usable by someone who has never heard of version control, at any age, without being made to feel slow or being talked down to. Two rules follow from that. Every screen answers the question a person is actually asking (what can I do here, and what should I do next) before anything else. And every word is one a Word user already owns: versions, copies, combine, milestone, bring back. Commits, branches, refs, and merge conflict markers stay inside the engine.
+
+## Two places
+
+The window has two places and never more. **Home** is where a person starts something or finds a document. **An open document** fills the window. Moving between them is one press on the name at the top left, or Escape. Keeping the number of places this small follows the finding that shallow, broad structures are easier to navigate than deep ones (Landauer and Nachbar, 1985), and that people keep their bearings by recognizing where they are rather than remembering how they got there (Nielsen, 1994).
+
+### Home
+
+Home opens warmly, with a band that greets the person by name beside a small picture of two pages flowing into one, which is what Docuherence does, said without words. Most visits are to carry on, so the document worked on last comes next, one press from open. Then come the four ways to start as compact tiles, each with a picture, a title, and one short sentence that stays visible: bring in a Word file, start a blank one, open what someone sent, and practice with Jerry. Bringing in a file is the most common first action, so its tile carries the accent color. Below them, the person's own documents appear as rows under when they last changed (today, yesterday, earlier this week, earlier this month, older), or from A to Z on request. Rows let the eye run down one column of titles, and ordering by time follows the case Lifestreams made for organizing documents by when they were last touched rather than by name or folder (Fertig, Freeman, and Gelernter, 1996). Each row gives the title, how the document begins, and who saved it last; documents that share a title also show the day, and if need be the time, each was added, because a title alone cannot tell them apart. Searching sets the welcome aside and shows only the matches. Practice is never listed among real work. On a first run, before any document exists, Home adds three pictures that explain how the application works.
+
+The top bar keeps to three groups so the eye always knows where to look: the name and a Home button with a house on the left, since a logo alone is not recognized as a way home by everyone; search in the middle; and on the right one row of round buttons of the same size and style, for the shared folder, Help, Settings, and the person's name. The shared folder's state rides on its icon as a dot, filled green when on and hollow when off, so the difference is a shape as well as a color. An open document fills the window on its own, without a list of other documents down the side, because a second list of documents beside the one being read is more to take in than it is worth; Home is one press away.
+
+### An open document
+
+The page sits in the middle, the way Word and Google Docs place it, because the document is what a person came for. One panel beside it holds History, Comments, and People as tabs, so the history is always visible next to the words without taking over. A narrow list of documents runs down the left so moving between documents never means going Home first, and it folds away on narrow windows.
+
+## The next step
+
+Above the page sits one line saying the single most useful thing to do now, with a button that does it. Only one is shown, chosen in order of what would cost the person most to miss: their name if it is not set, then changes waiting for a decision, then a colleague's work waiting to be combined, then work that arrived since they last looked, and otherwise a reminder that every save is kept. This is visibility of system status and recognition over recall (Nielsen, 1994) reduced to one sentence, and it means a person never has to know where a feature lives to be led to it at the right moment.
+
+## Deciding on changes
+
+Disagreements between two people, and a colleague's arriving work, are written into the document as ordinary Word tracked changes, so Word's own Accept and Reject always work. Docuherence also lays them out itself: one card per place, the two readings side by side, as it was and with the change, each under the name of whoever made it. Choices are gathered and saved together as one new version, so picking is free to change until the person is done, and every earlier version stays as it was. Changes that move text or change formatting cannot be decided faithfully outside Word, so they are named and left to Word rather than approximated. On the page itself, tracked changes are drawn the way Word draws them, inserted words underlined and removed words struck through in each person's color.
+
+## Who wrote this
+
+Beside every paragraph, a mark names the person who last changed it. The attribution is the blame view programmers know, worked out over paragraphs: the history is walked back from the newest version, and each paragraph is credited to the version where it last changed. A paragraph that came in through a combine, a settled disagreement, or a paragraph brought back is traced to the version where those exact words first appeared, so the person who wrote them keeps the credit rather than whoever pressed the button.
+
+## History
+
+The history is a list in time order under day headings, each row carrying the author's initials in their own color and the copy's color as a thread down its side. Studies of versioning tools for people who are not software engineers find that branching graphs read as foreign while person and time read at once (Kery, Horvath, and Myers, 2017), so the list comes first. The map of copies, a storyline layout in which each copy is a stream and each combine is two streams meeting (Segel and Heer, 2010; Tanahashi and Ma, 2012), is one toggle away and remembered for those who prefer it. Pressing any version shows what can be done with it in place, rather than on hover, which serves keyboards and trackpads equally.
 
 ## Presence
 
-Awareness of others' activity is what makes shared workspaces feel shared (Dourish and Bellotti, 1992). Without a server, Docuherence carries that awareness through the collaboration folder: half minute heartbeat files announce who has which document open, stale files age out, and the interface shows a pulsing "is editing now" beside the document and in its header. The signal is deliberately coarse (person and document, not cursor position), which is what the folder can honestly carry.
-
-## The timeline
-
-Version history for non specialists has converged, across products and research, on a time ordered list rather than a graph: Google Docs and Figma both present versions as a single chronological feed grouped by day, and studies of versioning tools for people who are not software engineers (for example Kery and colleagues' CHI 2017 work on lightweight local versioning) find that branching graphs read as foreign while person and time read immediately. Docuherence follows that finding. All copies interleave into one feed under day headers; each row carries the author's initials in the copy's thread color, so person, stream, and time arrive in one glance. Milestones take a gold edge. A row of chips filters by copy when more than one exists. Clicking a row discloses its actions in place, which replaces hover revealed buttons: progressive disclosure keeps the resting view calm, and click revealed actions serve keyboards and trackpads equally (WCAG 2.2, and Nielsen on aesthetic minimalism).
-
-## Guiding idea
-
-A docuherence is a manuscript whose earlier writing remains beneath the current layer. The interface treats versions the same way: the **strata timeline** presents versions as stacked layers, newest on top with a deckle edge, each carrying a colored branch thread down its left side. Published milestones take a gilded edge and a square knot. The metaphor does real work: people who have never used version control read "layers of a document" immediately, where "commits on a DAG" would demand instruction.
+Awareness of others' activity is what makes shared work feel shared (Dourish and Bellotti, 1992). Without a server, Docuherence carries that awareness through the shared folder: half minute heartbeat files announce who has which document open, stale files age out, and the interface says so on the document's row on Home and under its title. The signal is deliberately coarse, person and document rather than cursor position, which is what a folder can honestly carry.
 
 ## Ease of use
 
-- **Recognition over recall** (Nielsen, 1994, usability heuristics). Every operation is a visible, labeled button; nothing hides behind gestures or shortcuts alone. The one abbreviation on screen is the version label itself.
-- **Progressive disclosure** (Hick, 1952, on choice reaction time; Nielsen on complexity). The first screen offers exactly three actions. Branching, merging, and sharing appear only after a document exists, and destructive actions sit one level down behind More, then behind a confirmation.
-- **Visibility of system status** (Nielsen). Saves in Word surface as toasts within a second; the sync indicator states plainly whether a collaboration folder is active; merge results state the conflict count in words.
-- **Error prevention over error messages.** Identical saves are skipped silently, corrupt saves are refused with the prior version intact, restores create rather than destroy, and bundle import previews the sender and version count before anything changes.
-- **Match to the person's vocabulary.** The interface says versions, milestones, copies, combine, and restore, the words a Word user already owns (Word itself says Compare and Combine). It never says commit, branch, merge, checkout, HEAD, or repository; those remain engine terms. Version labels present as Version 1, 2, 3 and Milestone 1, with the semantic labels kept under the hood.
+- **Recognition over recall** (Nielsen, 1994). Every operation is a visible, labeled button; nothing hides behind gestures or shortcuts alone.
+- **Progressive disclosure** (Hick, 1952; Nielsen). Four ways to start on Home, three actions on an open document (Edit, Send to someone, More), and everything rarer behind More, grouped by purpose.
+- **Error prevention over error messages.** Identical saves are skipped silently, damaged saves are refused with the prior version intact, going back to a version adds a new version rather than destroying any, removed documents wait 30 days in Recently removed with Undo offered at once, and a backup restores only what is missing.
+- **Reversible by default** (Shneiderman, 1983). Appearance settings preview the moment they are pressed and Cancel puts them back; choices on the deciding screen can be changed until they are saved.
+
+## Help and Show me
+
+People consult help reluctantly and briefly (Novick and Ward, 2006) and learn software by doing real tasks with short, concrete direction rather than by reading about concepts (Carroll, 1990). Help is therefore organized by task, each guide a few steps, each step one action and what to expect after it. Every guide carries a Show me button that walks through the real controls: the window dims, a circle closes on one part, ringed by a still blue ring with three slow arcs traveling along it, always on the outline so even a wide row of cards stays calm, a pointer glides there and presses it where pressing is the point, and a card says what the part does with Back and Next. If a part belongs to an open document, the most recent document opens first, or the practice plan when the person has none of their own. Under reduced motion everything is simply in place with one still ring.
+
+## Checking that it works
+
+A person who wonders whether the application works should not need a test plan. One button in Help plays out a whole story of two people working together, using the application's own code in a private scratch folder, and compares every outcome with an answer written down in advance. Each of its fourteen steps reads Works or Did not work, a pass is a mark in a circle and a failure a cross in a square, so the verdict does not rest on color. Steps after a failure read Not reached rather than failing on their own, since they build on what came before, which points straight at the first real problem. The second part is a test drive in the real window, because a person learns most by doing (Carroll, 1990) and the one thing code cannot show is how their own editor and their own hands get on with it. Jerry, an invented colleague, shares a practice plan and answers what the person does: he changes the line they changed, so they meet a real disagreement on purpose rather than by accident, and later loses a paragraph so they learn that nothing is ever truly gone. He works at a believable pace and shows as editing beside the title, so what they see is what working with a real colleague looks like. The strip that guides them sits in the flow above the page rather than over it, so it never hides the control it names. Guided, it names the step, says what to do now in a sentence that changes with where the person is, and gives the reason in a quieter line below, and the same calm ring Show me uses sits on the one control to press next, without dimming anything or taking the click. Six dots show the way through, and a finished step says Done for a few seconds, so progress is felt. Exploring alone, the strip keeps to what Jerry says, with a hint one press away; a person can switch between the two at any time. Each step is checked from what was stored, and a route the check cannot judge exactly reads Not tried rather than a guess either way.
 
 ## Target sizes and layout
 
-- Interactive controls have a minimum hit target of 44 px following the Apple Human Interface Guidelines, consistent with Fitts (1954) on movement time to targets: larger, closer targets are acquired faster and with fewer errors.
-- The timeline column is capped near 760 px, keeping line lengths in the range long associated with comfortable reading of continuous text.
+- Controls are at least 44 pixels in their main direction, following the Apple Human Interface Guidelines and Fitts (1954) on movement time to targets. Small controls inside dense lists keep a 36 pixel minimum.
+- The page keeps the width its own section properties declare, and the comparison column is capped near 920 pixels, keeping line lengths comfortable for continuous reading.
+- Text size can be raised to Larger or Largest in Settings, which enlarges the whole window in proportion, Show me included.
 
 ## Color and color vision
 
-- **Branch lanes** use the palette of Okabe and Ito (2008, "Color Universal Design"), constructed to remain mutually distinguishable under deuteranopia, protanopia, and tritanopia.
-- **Comparison colors** swap by display mode. Default mode uses green for additions and red-brown for removals; deutan and protan modes switch to a blue and orange pair; tritan mode switches to a green and vermilion pair; the monochromacy mode abandons hue entirely and separates the pair by lightness and weight, with branch threads moving to a lightness ramp. Each pair was checked for contrast in both themes.
-- **Live preview** in Settings applies appearance and color vision choices the moment they are clicked, beside a sample line of added and removed text, so the effect of a mode is visible before committing to it. Cancel restores the saved state (direct manipulation with reversible actions, per Shneiderman).
-- **Redundancy coding** (WCAG 2.2, criterion 1.4.1 Use of Color): color is never the only channel. Additions are underlined, removals struck through, moved paragraphs labeled in words, and published milestones marked by shape (a square knot) as well as color.
-- All text meets WCAG 2.2 criterion 1.4.3, contrast of 4.5:1 or better, in light and dark themes and in every color vision mode.
+- **People and copies** use the palette of Okabe and Ito (2008), constructed to remain distinguishable under deuteranopia, protanopia, and tritanopia, with light theme counterparts solved in Oklch to clear the contrast a meaningful graphic needs on paper.
+- **Comparison colors** swap by color vision setting, each pair checked for contrast and separation in both themes; monochromacy separates them by lightness and weight alone.
+- **Redundancy coding** (WCAG 2.2, criterion 1.4.1): added words are always underlined and removed words always struck through, milestones are diamonds as well as gold, and every person's mark carries their initials.
+- All text meets WCAG 2.2 criterion 1.4.3, contrast of 4.5:1 or better, in both themes and in every color vision setting. The values live in `standards/color.mjs` and the suite checks the stylesheet against them.
 
-## Dark and light modes
+## Dark and light
 
-Both themes derive from one set of semantic tokens (paper, surface, ink, faint, line, accent), so every component adapts by construction rather than by exception. The default follows the system setting, honoring the person's stated preference (Apple HIG on appearance).
+Both themes derive from one set of semantic tokens (paper, surface, ink, faint, line, accent), so every component adapts by construction. The page stays paper white in the dark theme, as a printed page would. The default follows the system setting (Apple HIG on appearance).
 
 ## Motion
 
-Transitions are 120 to 180 ms, opacity and scale only, and collapse to nothing under `prefers-reduced-motion` (WCAG 2.2, criterion 2.3.3).
+Transitions are short and move only opacity or position, and every animation stops under `prefers-reduced-motion` (WCAG 2.2, criterion 2.3.3).
 
 ## Typography
 
-Document titles set in the system serif (New York) mark the person's work as writing; interface chrome sets in the system sans (SF Pro); version labels set in the system mono so that v0.0.9 and v0.0.10 line up and scan. Three voices, each with one job.
-
-## First run
-
-A six step walkthrough greets the first launch: one animated vignette and one sentence per step, dots for orientation, and Skip always available. The vignettes are built from themed elements rather than recorded video, so they follow light and dark modes, stay crisp at every size, and fall still under reduced motion. The final step offers a fully working sample document, following the finding that people learn software by doing real tasks rather than reading about them (Carroll, 1990, on minimalist instruction): the sample carries versions, a milestone, tasks, a discussion, and a collaborator branch that merges with one genuine conflict, so every feature can be exercised alone with nothing at stake.
-
-## Help
-
-Following the finding that people consult help reluctantly and briefly (Novick and Ward, 2006, a SIGDOC study of manual avoidance), the interface is designed so help is rarely needed: labels are verbs, empty states teach the first steps, and dialogs explain consequences in a sentence before asking anything. The help panel that remains is one click away, leads with the privacy statement, and is organized by task rather than by feature.
+Document titles and the page are set in the system serif, marking the person's work as writing; the interface is set in the system sans. Two voices, each with one job.
 
 ## References
 
+- Fertig, S., Freeman, E., and Gelernter, D. (1996). Lifestreams: An alternative to the desktop metaphor. In Conference Companion on Human Factors in Computing Systems (CHI 96), 410 to 411. ACM.
 - Carroll, J. M. (1990). The Nurnberg Funnel: Designing Minimalist Instruction for Practical Computer Skill. MIT Press.
 - Dourish, P., and Bellotti, V. (1992). Awareness and coordination in shared workspaces. CSCW 1992.
 - Fitts, P. M. (1954). The information capacity of the human motor system in controlling the amplitude of movement. Journal of Experimental Psychology, 47(6).
 - Hick, W. E. (1952). On the rate of gain of information. Quarterly Journal of Experimental Psychology, 4(1).
+- Jaccard, P. (1912). The distribution of the flora in the alpine zone. New Phytologist, 11(2).
 - Kery, M. B., Horvath, A., and Myers, B. A. (2017). Variolite: supporting exploratory programming by data scientists. CHI 2017.
+- Landauer, T. K., and Nachbar, D. W. (1985). Selection from alphabetic and numeric menu trees using a touch screen: breadth, depth, and width. CHI 1985.
+- Myers, E. W. (1986). An O(ND) difference algorithm and its variations. Algorithmica, 1(1).
 - Nielsen, J. (1994). Ten usability heuristics for user interface design. Nielsen Norman Group.
 - Novick, D. G., and Ward, K. (2006). SIGDOC 2006 paper asking why users avoid reading manuals (title paraphrased here to fit house style).
 - Okabe, M., and Ito, K. (2008). Color Universal Design (CUD).
 - Segel, E., and Heer, J. (2010). Narrative visualization: telling stories with data. IEEE TVCG, 16(6).
 - Shneiderman, B. (1983). Direct manipulation: a step beyond programming languages. IEEE Computer, 16(8).
 - Tanahashi, Y., and Ma, K.-L. (2012). Design considerations for optimizing storyline visualizations. IEEE TVCG, 18(12).
+- Ukkonen, E. (1992). Approximate string matching with q-grams and maximal matches. Theoretical Computer Science, 92(1).
 - W3C (2023). Web Content Accessibility Guidelines 2.2.
 - Apple (2024). Human Interface Guidelines: Layout, Color, Dark Mode.

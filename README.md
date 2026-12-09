@@ -8,40 +8,54 @@
 
 **Branch freely. Merge with coherence.**
 
-Version history and collaboration for Word documents, kept entirely on your own computer. Write in Word as you always have; every save becomes a version you can read, compare, name, or bring back. When two people work on the same document, both sets of work survive, and folding them together produces one document with the disagreements marked as ordinary tracked changes.
+> **Public beta.** Docuherence 0.40.0 is the first public release. Everything described here is finished and tested; please keep a backup of anything important and report anything that seems wrong through [Issues](https://github.com/drabhikroy/docuherence/issues).
+
+Version history and collaboration for Word documents, kept entirely on your own computer. Write in Word as you always have; every save becomes a version you can read, compare, name, or bring back. When several people work on the same document, everyone's work survives, and folding it together gives one document where each disagreement is shown both ways for you to decide.
 
 Hosted services such as Simul Docs do this on their servers. Docuherence does it on your machine. There is no account, no server, and no network code anywhere in the application. Your documents and their entire history live in a folder you own.
 
-![The Docuherence home screen in dark mode. Two documents are listed in the sidebar, and the main area offers Add a document and Explore a sample document above a line giving the version, the privacy posture, and the license.](docs/images/screenshot-home.png)
+![Docuherence Home in light mode. A welcome band greets you by name beside a small picture of two pages flowing into one. Below it, Pick up where you left off offers the document worked on last, then four tiles offer Bring in a Word file, Start a blank one, Open what someone sent, and Carry on practicing, since a practice with Jerry is under way. Your documents follow as rows under Today, with how each begins and who saved it last.](docs/images/screenshot-home.png)
 
 ## What it does
 
-**Edits on the page.** The document opens as a page, at the width its own section properties declare, and its paragraphs can be edited right there. Edits are held until a save, which records one version for the whole batch, so a keystroke never becomes a version. Editing rewrites only the text inside runs that already exist: paragraph styles, tabs, line breaks, section properties, and every other part of the package come through untouched, and text typed inside a bold phrase comes out bold. Paragraphs holding tracked changes, fields, drawings, or embedded objects, and tables, are shown in place and marked read only rather than rewritten, since those belong to Word.
+**Starts simply.** Home offers four ways in: bring in a Word file you already have, start a blank document, open a file someone sent you, or practice with Jerry, a made up colleague. You can also drag a Word file or a .docu file straight onto the window. The Home button at the top left always brings you back.
 
-**Records versions automatically.** Add any .docx file, press Edit, and work normally. Each save becomes a version with your name and the time. Identical saves are skipped. Nothing needs to be saved into the application, ever.
+**Picks up where you left off.** Home opens with the document you worked on last, one press from being open again.
 
-**Shows the document as a picture.** The default view is a map: each copy of the document is a colored stream flowing through time, each version a dot colored by the person who saved it, each combine two streams meeting, each milestone a gold diamond. Every dot is a button that opens that version with its actions. A plain list sits one toggle away.
+**Keeps your documents easy to tell apart.** Your documents are listed under when you last worked on them (today, yesterday, this week, and so on), or from A to Z. Each row shows how the document begins and who saved it last, and documents that share a name also show the day and time each was added. Searching shows only the matching documents, and finds words inside a document's opening as well as in its name. Press Command F, or Control F on Windows and Linux, to search from anywhere. Practice is never mixed in with your real work.
 
-![The braid map for the sample document. Main runs as one stream of versions from July 11 to July 16, with a gold diamond marking a milestone, and Jerry Garcia's copy branches off below it after the milestone.](docs/images/screenshot-map.png)
+**Puts the document first.** An open document fills the window. The page sits in the middle, at the width its own section properties declare, and its paragraphs can be edited right there. Beside it, one panel holds the History, the Comments, and the People who have worked on it. Nothing else competes for the space: Home, at the top left, is one press away.
 
-**Compares any two versions, word by word.** Comparison reads the document XML directly, so changes appear even when Track Changes was switched off. Added text is underlined, removed text struck through, moved paragraphs marked as moved.
+**Says what to do next.** When something needs you, one line above the page names the single most useful thing to do, with a button that does it: add your name, decide on changes, combine a colleague's waiting work, or see what changed since you last looked. When nothing does, the line steps aside.
 
-**Keeps parallel work apart until you want it together.** Two people writing at once produce two copies rather than one collision. Combining them merges edits to different paragraphs silently; where the same paragraph changed on both sides, the resulting .docx carries both readings as native Word tracked changes attributed to each author, settled with Word's own Accept and Reject buttons. Pictures, hyperlinks, and embedded objects cross over with their paragraphs.
+**Records versions automatically.** Add any .docx file, press Edit, and work normally. Each save becomes a version with your name and the time. Identical saves are skipped. Typing on the page is held until you press Save as a version, so a keystroke never becomes a version, and until then the words you added show underlined and the words you removed struck through. Editing rewrites only the text inside runs that already exist, so styles, numbering, tabs, and every other part of the package come through untouched.
 
-**Never blocks a save.** If a collaborator's work arrives while you have the file open, your next save is diverted onto its own copy grown from the version you actually edited, rather than being refused or silently built on history you never saw.
+![An open document. The page holds the practice picnic plan, with a colored mark beside each paragraph naming who last changed it. The panel on the right lists versions under day headings, and versions that came in from Jerry's copy say so.](docs/images/screenshot-document.png)
+
+**Lets you decide on changes in plain view.** Where two people changed the same words, or a colleague's work arrives marked, each place is laid out both ways, as it was and with the change, under the name of whoever made it. Choose one reading for each and save your decisions as one new version. The same marks are ordinary Word tracked changes, so Word's own Accept and Reject work too.
+
+**Shows who wrote what.** Who wrote this? puts a mark beside every paragraph naming the person who last changed it and when; pressing it opens that version. Each person keeps one color, and no two people share one. Work that came in through a combine, a settled change, or a paragraph brought back stays credited to the person who wrote it.
+
+**Compares any two versions, word by word.** Comparison reads the document XML directly, so changes appear even when Track Changes was switched off. Added text is underlined, removed text struck through, moved paragraphs marked as moved. Any comparison can be saved as a Word file with every difference marked as a tracked change, for people who do not use Docuherence.
+
+**Brings back exactly what you need.** Go back to any whole version, or compare an older version with the page and bring back a single edited or removed paragraph. A paragraph a colleague removed can be brought back straight from See what changed, too. Either way the result is kept as a new version, and nothing in between is lost.
+
+**Keeps parallel work apart until you want it together.** Two people writing at once produce two copies rather than one collision. Combining merges edits to different paragraphs silently; where the same paragraph changed on both sides, both readings are kept for you to decide. Pictures, hyperlinks, and embedded objects cross over with their paragraphs. People shows, for every copy, whether it holds work not yet combined.
+
+**Never blocks a save.** If a collaborator's work arrives while you have the file open, your next save is kept on its own copy grown from the version you actually edited, rather than being refused or silently built on history you never saw.
 
 **Collaborates two ways, both without a server.**
 
-1. *One file.* Press Share and the document with its whole history becomes a single .docu file. Send it by email, a USB stick, or, between Macs, AirDrop. The recipient presses Receive a document, works normally, and sends it back the same way. Their versions arrive under their own name.
-2. *A shared folder.* Point every machine at one common folder, such as a network drive or a folder some service already syncs. Copies travel by themselves about twice a minute.
+1. *One file.* Press Send to someone and the document with its whole history becomes a single .docu file. Send it by email, a USB stick, or, between Macs, AirDrop. The recipient presses Open a file someone sent, works normally, and sends it back the same way. Their versions arrive under their own name.
+2. *A shared folder.* Point every machine at one common folder, such as a network drive or a folder some service already syncs. Work travels by itself about twice a minute, and you can see when someone is editing.
 
 There is no ceiling on collaborators, and attribution survives relaying: work by Carlos that reaches you by way of Priya still arrives under Carlos.
 
-**Shows who is working right now.** With a shared folder set, small heartbeat files carry presence. While someone has a document open, everyone else sees that they are editing it, beside the document and in its header. Heartbeats age out if a machine crashes and are removed on a clean exit.
+**Never loses anything.** Removed documents wait in Recently removed, with every version, for 30 days. Back up everything saves every document and every version in one file, and restoring only ever adds what is missing. Check my history reads back every version and reports anything missing or damaged.
 
-**Handles outside reviewers.** Send any version out as a clean Word file with no history attached. When the marked up copy comes back, one click imports it as a review copy grown from exactly the version that was sent, so the comparison shows precisely what the reviewer touched.
+**Explains itself.** A short welcome greets the first run. Help holds task by task guides, and each has a Show me button that walks through the real controls with a calm ringed circle and a short card per step.
 
-**Explains itself.** A walkthrough greets the first run. Help holds four step by step guides, each running as slides with a small animated scene per step, or as a numbered list. A complete sample document, including an example collaborator with real disagreements to settle, lets every feature be tried before any real document is at stake.
+**Lets you practice with a colleague who answers back.** Practice with Jerry opens a short plan that Jerry Garcia, a made up colleague, works on with you in real time. Choose **Guide me, step by step**, and a strip above the page names each step, says what to do and why it matters, and the same calm ring sits on the very button to press next, moving as you go. Or choose **Let me explore on my own**, and Jerry still answers whatever you do, with a hint whenever you ask. Either way, nothing you do there can touch your own documents, and practice is never listed among them. There is only ever one practice plan, and it starts fresh each time. When you finish, you can keep a copy, which then appears under Your documents as a document of your own.
 
 **Speaks plainly.** People see Version 1, 2, 3 and Milestone 1. Parallel work appears as copies under their owners' names. Folding work together is called Combine. Branches, refs, and three way merge stay under the hood.
 
@@ -50,6 +64,7 @@ There is no ceiling on collaborators, and attribution survives relaying: work by
 - The Windows and Linux builds are provided as a courtesy. They are not code signed, and they are tested by the automated suite on each system rather than by daily use.
 - Microsoft Word on Windows locks a document while it is open. Work a collaborator sends while you have the file open in Word waits until you close it, then arrives. Nothing is lost in the meantime.
 - Microsoft Word has no Linux version. On Linux, use LibreOffice, OnlyOffice, or WPS Office.
+- Changes that move text or change its formatting are decided in Word rather than in Docuherence, which says so beside each one.
 - Comparison operates on paragraphs. A change to a single word inside a paragraph is shown word by word, but the unit of merge is the paragraph.
 - Two collaborators with exactly the same name are treated as one person in a shared folder. Give each person a distinct name.
 - Presence is coarse by design: it reports that a person has a document open, not where their cursor sits. A shared folder can honestly carry no more than that.
@@ -101,6 +116,37 @@ sudo chmod 4755 chrome-sandbox
 ./Docuherence
 ```
 
+### Check that it works
+
+Once Docuherence is open, choose **Help**, then **Check that Docuherence works**. The window has two parts, and neither one opens or changes any of your own documents.
+
+**Part 1, the quick check.** Press **Start the quick check**. In about a second it tries every important part and marks each one Works or Did not work, in plain words. It plays out a short story between two made up people, Ada and Ben, in a private scratch folder: Ada brings a document in and saves it, sends it to Ben, both write, they disagree once, and Ada decides. Then backups, Recently removed, Check my history, and the refusal of a tampered file are each tried. Every outcome is compared with the exact answer written down in advance, so a pass means the result is right, not merely that something happened. The scratch folder is removed afterward.
+
+![The Check that Docuherence works window. Fourteen checks are listed, each with a green check mark and the word Works, followed by the line Everything works as intended.](docs/images/screenshot-check.png)
+
+**Part 2, the test drive with Jerry.** Press **Start the test drive** (the same practice as Practice with Jerry on Home, guided). Jerry Garcia, a made up colleague, shares a short picnic plan with you as **Sample: Test Drive** and works on it at the same time as you, for about five minutes. He answers whatever you do:
+
+1. You change any sentence, in your own editor or on the page, and save.
+2. Jerry reads your change and, while you watch him at work beside the title, changes the very same line in his own copy, plus a small detail elsewhere. His copy arrives beside yours.
+3. You combine his work in. The line you both changed is kept both ways for you to decide; his other detail comes in by itself.
+4. You decide, then press Who wrote this? to see whose words are whose.
+5. Jerry tidies his copy and deletes a paragraph by mistake, and asks you to bring it back.
+6. You bring it back.
+
+A strip above the page says what Jerry just said, the one thing to do next, and has a Show me button that points at it. Each step is also a check, read back from what was actually stored: your save was kept, his work arrived without touching yours, combining kept every word from both of you, your decision gave exactly the reading you chose, Who wrote this names the right person for each paragraph, and the lost paragraph came back word for word in its place. Jerry keeps a workspace of his own and sends his work in the same .docu files real colleagues send, so the test drive travels the same path real work does. If you take a route a check cannot judge exactly, such as typing the lost paragraph back by hand, it says Not tried rather than guessing. When you finish, keep a copy in your documents if you like; the practice plan itself is cleared so the next practice starts fresh. **Save the result** keeps a short text report of both parts to send with any question.
+
+![Guided practice in progress. A strip above the page shows Jerry Garcia saying both versions of the line are on the page, six progress dots with two done, and Step 3 of 6, Settle a disagreement, with what to do and why. Below, the change to decide is shown both ways, ringed by a calm blue outline.](docs/images/screenshot-testdrive.png)
+
+Practice documents never travel through a shared folder, so Jerry can never reach your real colleagues. Practice documents left by earlier versions of Docuherence are moved to Recently removed the first time this version opens, where they can still be brought back for 30 days.
+
+The quick check also runs from a terminal against the installed application, printing each step and ending with 0 when everything passed:
+
+```sh
+/Applications/Docuherence.app/Contents/MacOS/Docuherence --self-test
+```
+
+On Linux, run `./Docuherence --self-test` from the application's folder. On Windows, run `Docuherence.exe --self-test` from the application's folder; Windows does not show the printed steps for a windowed application, so the result is the exit code, 0 when everything passed.
+
 ## Your data
 
 Everything sits in one folder, whose place depends on the system:
@@ -121,14 +167,15 @@ workspace/
     extras.json          tasks and discussion threads
     objects/             content, addressed by hash and stored once
   working/<id>/          the file your editor opens for each document
-settings.json            name, theme, color vision mode, editor choice
+  removed/<id>/          removed documents, kept for 30 days
+settings.json            name, theme, text size, color vision mode, editor choice
 ```
 
 Content is stored compressed and addressed by hash, so a version identical to one already held is stored once, however many copies share it.
 
 ### Nothing is ever lost
 
-Every version, name, note, task, comment, and setting is written to disk the moment it happens, and survives quitting, restarting, and crashing. A document leaves only through Remove this document, behind a confirmation, and even that removes only what Docuherence recorded, never your original file. On first launch, a workspace left by an earlier build of this application is carried forward automatically, with the original left in place as a safety copy.
+Every version, name, note, task, comment, and setting is written to disk the moment it happens, and survives quitting, restarting, and crashing. Remove this document moves a document into Recently removed with every version, where it can be brought back for 30 days; only Clear for good, behind a confirmation from the system, deletes it. Neither ever touches your original file. On first launch, a workspace left by an earlier build of this application is carried forward automatically, with the original left in place as a safety copy.
 
 ### Privacy
 
@@ -142,7 +189,9 @@ Every version, name, note, task, comment, and setting is written to disk the mom
 - Dark and light themes, following the system by default.
 - Five color vision modes (standard, deuteranopia, protanopia, tritanopia, monochromacy) that recolor the whole application rather than only the comparison view. Under monochromacy, streams separate by lightness alone.
 - Every action reachable by keyboard, including the map, where each version is a focusable button.
-- Motion respects the reduced motion system setting.
+- Three text sizes: Standard, Larger, and Largest.
+- Motion respects the reduced motion system setting, and Show me holds still with a single ring.
+- Every dialog keeps keyboard focus inside it and returns focus where it was when it closes.
 
 ## For developers
 
@@ -151,7 +200,8 @@ Every version, name, note, task, comment, and setting is written to disk the mom
 ```
 main.js          the main process: the window, the menu, file watching, sharing
 preload.cjs      the bridge: the fixed list of named calls the page may make
-src/engine/      documents, versions, comparison, combining, bundles, sync
+src/engine/      documents, versions, comparison, combining, deciding on changes,
+                 bundles, backups, sync
 src/ui/          the page: markup, script, and styles
 standards/       design tokens, color definitions, and the writing lexicon
 test/            engine, interface, standards, and main process tests
@@ -175,9 +225,12 @@ npm start
 ### Tests and standards gates
 
 ```sh
-npm test                 # the engine, interface, main process, and standards gates
+npm test                 # the engine, interface, main process, properties, and standards gates
+npm run check            # the self check a person runs from Help, in the terminal
 npm run standards        # the gates alone: writing, color, metrics, accessibility, icon, bridge contract, version
 ```
+
+The quick check in `src/engine/selftest.js` is itself tested: `test/selftest.test.js` breaks one capability at a time on purpose and confirms the check reports exactly that step, so a check that always passed would fail the suite. The test drive in `src/engine/testdrive.js` is tested the same way in `test/testdrive.test.js`, along every route a person might take (changing a line, adding one, removing one, keeping their own wording, saving again while Jerry works, typing a lost line back by hand), and with each of its checks fed a deliberately wrong result. Every build in the release workflows, Mac, Windows, and Linux, runs the packaged application with `--self-test` before it is shared.
 
 `standards/` holds the values the interface is built from and the arithmetic that judges them, so a number cannot drift from the check that cleared it.
 
@@ -199,7 +252,7 @@ Each writes an unsigned application into `dist/`, with Electron's run as Node, N
 
 ### Code signing and verification
 
-`build/sign-and-notarize.js` signs a packaged application with a Developer ID certificate, submits it to Apple's notary service, and staples the result. It reads `APPLE_SIGNING_IDENTITY` from the environment, plus either `APPLE_KEYCHAIN_PROFILE`, the name of a notarytool profile saved in the keychain, or `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, and `APPLE_TEAM_ID`. The setup for each is described at the top of the script.
+`build/sign-and-notarize.js` signs a packaged application with a Developer ID certificate, submits it to Apple's notary service, and staples the result. It reads `APPLE_SIGNING_IDENTITY` from the environment, plus an App Store Connect API key: `APPLE_API_KEY`, the path to its .p8 file, with `APPLE_API_KEY_ID` and `APPLE_API_ISSUER`. A notarytool profile saved in the keychain, named by `APPLE_KEYCHAIN_PROFILE`, is accepted instead. No Apple ID password is used. The Mac builds workflow takes the same values from six repository secrets: `APPLE_CERTIFICATE_P12`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_API_KEY_P8`, `APPLE_API_KEY_ID`, and `APPLE_API_ISSUER`. The setup for each is described at the top of the script.
 
 ```sh
 node build/sign-and-notarize.js dist/Docuherence-darwin-arm64/Docuherence.app
@@ -212,7 +265,7 @@ Zip a signed application with `ditto -c -k --keepParent` rather than `zip`, whic
 The Mac builds workflow runs the same script on GitHub's Mac machines, so a release does not depend on one person's computer. It reads the certificate and the Apple account details from six repository secrets, which the comment at the top of `.github/workflows/mac.yml` lists. The certificate is imported into a keychain made for the run and removed at the end. After signing, the workflow checks the signature, the notarization ticket, Gatekeeper's verdict, and that the Electron switches turned off before signing are still off.
 
 ```sh
-gh workflow run mac.yml -f ref=v0.15.0 -f release=v0.15.0
+gh workflow run mac.yml -f ref=v0.40.0 -f release=v0.40.0
 ```
 
 ## Contributing

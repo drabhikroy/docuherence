@@ -56,6 +56,21 @@ jobs:
         run: npm run ${{ matrix.script }}
 
       # Windows receives a zip because that is what it opens without help.
+      # The packaged application runs its own self check before it is shared,
+      # the same one a person runs from Help.
+      - name: Self check the built application
+        if: runner.os == 'Linux'
+        run: xvfb-run -a "dist/${{ matrix.folder }}/Docuherence" --self-test --no-sandbox
+
+      # A windowed Windows program prints nowhere a step can read, so the
+      # exit code alone says whether every check passed.
+      - name: Self check the built application on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $run = Start-Process -FilePath "dist/${{ matrix.folder }}/Docuherence.exe" -ArgumentList '--self-test' -Wait -PassThru
+          if ($run.ExitCode -ne 0) { throw "The self check failed with exit code $($run.ExitCode)" }
+
       - name: Archive for Windows
         if: runner.os == 'Windows'
         shell: pwsh

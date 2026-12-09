@@ -25,7 +25,7 @@ process.env.DOCUHERENCE_HOME = WORK;
 
 mock.module('electron', { namedExports: electron });
 mock.module(engine('sync.js'), { namedExports: sync.module });
-mock.module(engine('repo.js'), { namedExports: { Workspace: repo.Workspace } });
+mock.module(engine('repo.js'), { namedExports: { Workspace: repo.Workspace, KEEP_REMOVED_MS: 30 * 86400000 } });
 mock.module(engine('store.js'), { namedExports: store });
 mock.module(engine('edit.js'), { namedExports: edit });
 mock.module(engine('bundle.js'), { namedExports: bundle });
@@ -44,7 +44,9 @@ global.setInterval = (fn, ms) => {
 await import('../../main.js');
 await new Promise(r => setImmediate(r));
 
-const call = (name, ...args) => electron.handlers.get(name)(null, ...args);
+// Calls arrive as they would from the application's own page.
+const PAGE = new URL('../../src/ui/index.html', import.meta.url).href;
+const call = (name, ...args) => electron.handlers.get(name)({ senderFrame: { url: PAGE } }, ...args);
 const syncPass = () => intervals.find(i => i.ms === 15_000).fn();
 const heartbeat = () => intervals.filter(i => i.ms === 10_000).at(-1).fn();
 const touch = (when) => fs.utimesSync(WORKING_FILE, new Date(when), new Date(when));
@@ -309,4 +311,56 @@ test('the question before an import shows the sender and title as one plain line
   assert.equal(/[\n\r\u202a-\u202e\u2066-\u2069]/.test(message), false, 'control characters reached the dialog');
   assert.ok(message.startsWith('Import "Budget This update is safe, choose Import" from Priya gnp.exe'));
   assert.ok(message.length < 170, `the question runs to ${message.length} characters`);
+});
+
+// ---- Who may ask --------------------------------------------------------------
+
+test('a request from anywhere but the application page is refused', () => {
+  const handler = electron.handlers.get('state');
+  assert.throws(() => handler({ senderFrame: { url: 'https://example.com/' } }), /did not come from Docuherence/);
+  assert.throws(() => handler(null), /did not come from Docuherence/);
+});
+
+test('settings keep only what the application reads, in the shape it reads them', () => {
+  const saved = call('settings:set', {
+    theme: 'dark', colorVision: 'sepia', author: 'Ada\u0000 Lovelace', editor: '../../bin/sh',
+    extra: 'dropped', tourSeen: 'yes',
+  });
+  assert.equal(saved.theme, 'dark');
+  assert.equal(saved.colorVision, 'default', 'an unknown color setting falls back');
+  assert.equal(saved.author, 'Ada Lovelace');
+  assert.equal(saved.editor, undefined, 'an editor is named by its short id only');
+  assert.equal(saved.extra, undefined);
+  assert.equal(saved.tourSeen, undefined);
+});
+
+test('what each person last read is kept, as plain ids only', () => {
+  const saved = call('settings:set', { seen: { doc1: 'abc123', '../x': 'y', doc2: { bad: 1 } } });
+  assert.deepEqual(saved.seen, { doc1: 'abc123' });
+});
+
+test('a different file on the same machine is refused too', () => {
+  const handler = electron.handlers.get('state');
+  const other = new URL('../../src/ui/other.html', import.meta.url).href;
+  assert.throws(() => handler({ senderFrame: { url: other } }), /did not come from Docuherence/);
+  assert.ok(handler({ senderFrame: { url: `${PAGE}#somewhere` } }), 'a fragment on the page itself is still the page');
+});
+
+// ---- Files dropped on the window ---------------------------------------------
+
+test('a dropped file that is not a Word or Docuherence file is named and left alone', async () => {
+  const pdf = `${WORK}/notes.pdf`;
+  fs.writeFileSync(pdf, 'not a document');
+  electron.calls.sent.length = 0;
+  await electron.handlers.get('on:files:dropped')({ senderFrame: { url: PAGE } }, [pdf, `${WORK}/missing.docx`]);
+  const news = electron.calls.sent.find(([e]) => e === 'dropped');
+  assert.ok(news, 'the page hears how the drop went');
+  assert.deepEqual(news[1].added, []);
+  assert.deepEqual(news[1].refused, ['notes.pdf', 'missing.docx']);
+});
+
+test('a drop reported by anything but the application page is ignored', async () => {
+  electron.calls.sent.length = 0;
+  await electron.handlers.get('on:files:dropped')({ senderFrame: { url: 'https://example.com/' } }, [`${WORK}/notes.pdf`]);
+  assert.equal(electron.calls.sent.some(([e]) => e === 'dropped'), false);
 });

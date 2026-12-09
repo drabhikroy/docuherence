@@ -18,11 +18,14 @@ import { execFile } from 'node:child_process';
 import * as childProcess from 'node:child_process';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { Workspace } from './src/engine/repo.js';
+import { Workspace, KEEP_REMOVED_MS } from './src/engine/repo.js';
 import { sha256 } from './src/engine/store.js';
 
 import { documentModel, applyEdits, insertParagraphAfter, removeBlock } from './src/engine/edit.js';
 import { exportBundle, importBundle, inspectBundle } from './src/engine/bundle.js';
+import { writeBackup, readBackup } from './src/engine/backup.js';
+import { runSelfTest, selfTestReport } from './src/engine/selftest.js';
+import { startDrive, observeDrive, jerryActs, driveStatus, endDrive, loadDrive, setDriveMode } from './src/engine/testdrive.js';
 import { pushToSyncFolder, pullFromSyncFolder, watchWorkingFile, writePresence, clearPresence, readPresence } from './src/engine/sync.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -64,8 +67,43 @@ function loadSettings() {
   catch { return { theme: 'system', colorVision: 'default', author: '' }; }
 }
 
+// Settings arrive from the page, so only the fields this program reads are
+// kept, each in the shape it is read in. Anything else the page sends is
+// dropped rather than written to disk.
+const SETTING_CHOICES = {
+  theme: ['system', 'light', 'dark'],
+  colorVision: ['default', 'deuteranopia', 'protanopia', 'tritanopia', 'monochromacy'],
+  textSize: ['standard', 'larger', 'largest'],
+  historyView: ['list', 'map'],
+};
+
+function cleanSettings(s) {
+  const src = s && typeof s === 'object' ? s : {};
+  const out = {};
+  for (const [key, allowed] of Object.entries(SETTING_CHOICES)) {
+    if (allowed.includes(src[key])) out[key] = src[key];
+  }
+  out.theme ??= 'system';
+  out.colorVision ??= 'default';
+  out.author = typeof src.author === 'string' ? src.author.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80) : '';
+  if (typeof src.editor === 'string' && /^[a-z]{0,20}$/.test(src.editor)) out.editor = src.editor;
+  // Which version of each document this person last read, so the window can
+  // say what changed since. Kept as plain ids only.
+  if (src.seen && typeof src.seen === 'object') {
+    const id = /^[A-Za-z0-9_-]{1,64}$/;
+    out.seen = Object.fromEntries(Object.entries(src.seen)
+      .filter(([k, v]) => id.test(k) && typeof v === 'string' && id.test(v)).slice(0, 5000));
+  }
+  for (const flag of ['tourSeen', 'markArrivals']) {
+    if (typeof src[flag] === 'boolean') out[flag] = src[flag];
+  }
+  return out;
+}
+
 function saveSettings(s) {
-  fs.writeFileSync(settingsPath(), JSON.stringify(s, null, 1));
+  const clean = cleanSettings(s);
+  fs.writeFileSync(settingsPath(), JSON.stringify(clean, null, 1));
+  return clean;
 }
 
 // Tells the renderer that documents or versions changed so it can repaint,
@@ -141,31 +179,37 @@ function pullAndCatchUp() {
     // Replacing a file that holds work the person never saved would destroy it,
     // so the arriving version waits in the history and the file is left alone.
     if (unsaved.has(d.id)) continue;
-    // Otherwise update the working file to the new head. Unless marking is
-    // turned off in Settings, the changes since the previous head are marked
-    // as tracked changes by their author, to accept or reject in the editor.
-    try {
-      const branch = workspace.store(d.id).refs().head;
-      const was = before.get(d.id);
-      // Marking is the default and can be turned off in Settings. Off, the
-      // document reads as the colleague left it, and the interface still says
-      // who changed what; the choice is between reviewing their words in the
-      // document and reading them as written.
-      const marking = was && loadSettings().markArrivals !== false;
-      let marked = false;
-      if (marking) {
-        // If marking fails for any reason, fall back to a plain checkout, so
-        // the file still catches up.
-        try {
-          workspace.checkoutShowingChanges(d.id, branch, was);
-          marked = true;
-        } catch {}
-      }
-      if (!marked) workspace.checkout(d.id, branch);
-      caughtUp.push({ docId: d.id, title: d.title });
-    } catch {}
+    if (bringFileUpToDate(d.id, before.get(d.id))) caughtUp.push({ docId: d.id, title: d.title });
   }
   return { got, caughtUp };
+}
+
+// Brings a document's working file up to the new head of its copy after work
+// arrived. Unless marking is turned off in Settings, the changes since the
+// previous head are marked as tracked changes by their author, to accept or
+// reject in the editor. Returns whether the file was brought up to date.
+function bringFileUpToDate(docId, was, { mark = true } = {}) {
+  try {
+    const branch = workspace.store(docId).refs().head;
+    // Marking is the default and can be turned off in Settings. Off, the
+    // document reads as the colleague left it, and the interface still says
+    // who changed what; the choice is between reviewing their words in the
+    // document and reading them as written.
+    const marking = mark && was && loadSettings().markArrivals !== false;
+    let marked = false;
+    if (marking) {
+      // If marking fails for any reason, fall back to a plain checkout, so
+      // the file still catches up.
+      try {
+        workspace.checkoutShowingChanges(docId, branch, was);
+        marked = true;
+      } catch {}
+    }
+    if (!marked) workspace.checkout(docId, branch);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // Offers one document to the collaboration folder, remembering it for the next
@@ -408,7 +452,9 @@ function buildMenu() {
     role: 'help',
     submenu: [
       { label: 'Docuherence Help', click: sendMenu('help') },
-      { label: 'Show the Walkthrough', click: sendMenu('walkthrough') },
+      { label: 'Show the Welcome Again', click: sendMenu('walkthrough') },
+      { label: 'Check That Docuherence Works\u2026', click: sendMenu('selfcheck') },
+      { label: 'Practice with Jerry\u2026', click: sendMenu('testdrive') },
       { type: 'separator' },
       { label: 'License', click: sendMenu('license') },
       // On Windows and Linux there is no application menu, so About and
@@ -423,9 +469,9 @@ function buildMenu() {
   const file = {
     label: 'File',
     submenu: [
-      { label: 'New Document', accelerator: 'CmdOrCtrl+N', click: sendMenu('new') },
-      { label: 'Add a Document\u2026', accelerator: 'CmdOrCtrl+O', click: sendMenu('add') },
-      { label: 'Receive a Document\u2026', click: sendMenu('receive') },
+      { label: 'New Blank Document\u2026', accelerator: 'CmdOrCtrl+N', click: sendMenu('new') },
+      { label: 'Bring In a Word File\u2026', accelerator: 'CmdOrCtrl+O', click: sendMenu('add') },
+      { label: 'Open a File Someone Sent\u2026', click: sendMenu('receive') },
       { type: 'separator' },
       // Settings sits in File off the Mac, where there is no application menu.
       ...(mac ? [] : [
@@ -492,7 +538,11 @@ function licenseText() {
   return null;
 }
 
-ipcMain.handle('license:text', () => licenseText());
+handle('license:text', () => licenseText());
+
+// Opens the releases page in the person's own browser. The address is fixed
+// here and nothing the page sends can change it.
+handle('app:latest', () => shell.openExternal(LATEST_RELEASE));
 
 // A single window application. The background color is set before load
 // to match the active theme, avoiding a white flash in dark mode.
@@ -523,6 +573,15 @@ function createWindow() {
     },
   });
   win.loadFile(path.join(__dirname, 'src', 'ui', 'index.html'));
+  win.webContents.on?.('did-finish-load', applyTextSize);
+}
+
+// Larger text is the whole window drawn larger, the way the View menu's zoom
+// does it, so every part, including the Show me walk, stays in proportion.
+const TEXT_SIZES = { standard: 1, larger: 1.12, largest: 1.25 };
+function applyTextSize() {
+  if (!win || win.isDestroyed()) return;
+  win.webContents.setZoomFactor?.(TEXT_SIZES[loadSettings().textSize] || 1);
 }
 
 // The window only ever shows this application's own page. The preload bridge
@@ -574,10 +633,24 @@ function migrateFromEarlierNames(wsDir) {
 // Left unset, a packaged build is grouped as Electron rather than as itself.
 if (process.platform === 'win32') app.setAppUserModelId('com.abhikroy.docu');
 
+// Started with --self-test, the application runs its self check without
+// opening a window, prints the result, and exits with 0 when everything
+// passed and 1 otherwise, so the installed build itself can be checked from
+// a terminal or a script.
+const SELF_TEST_ONLY = process.argv.includes('--self-test');
+
 app.whenReady().then(() => {
+  if (SELF_TEST_ONLY) {
+    const outcome = runSelfTest();
+    process.stdout.write(`${selfTestReport(outcome, app.getVersion())}\n`);
+    app.exit(outcome.passed ? 0 : 1);
+    return;
+  }
   const wsDir = path.join(app.getPath('userData'), 'workspace');
   migrateFromEarlierNames(wsDir);
   workspace = new Workspace(wsDir);
+  // Documents removed more than thirty days ago are cleared away for good.
+  try { workspace.purgeRemoved({ before: Date.now() - KEEP_REMOVED_MS }); } catch {}
   // A menu that fails to build must never stop the window from opening.
   try { buildMenu(); } catch {}
   // Docuherence needs no camera, microphone, location, notifications, or any
@@ -590,6 +663,9 @@ app.whenReady().then(() => {
   }
   createWindow();
   startSyncLoop();
+  // A test drive left part way keeps going, Jerry included.
+  if (workspace && loadDrive(workspace)) startDriveLoop();
+  tidyPractice();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 
@@ -607,8 +683,54 @@ app.on('window-all-closed', () => {
 });
 
 // ---- IPC surface -----------------------------------------------------------
+// Every call is answered only when it comes from this application's own page.
+// The window is locked to that page already; checking here as well means a
+// frame or page that somehow appeared could not reach the workspace either.
+const PAGE = path.resolve(__dirname, 'src', 'ui', 'index.html').toLowerCase();
 
-ipcMain.handle('state', () => ({
+// The address is compared as a file path rather than as text, so the way one
+// system spells a drive letter or encodes a character cannot turn the
+// application's own page away.
+function fromOurPage(event) {
+  try {
+    const url = new URL(event?.senderFrame?.url || '');
+    if (url.protocol !== 'file:') return false;
+    url.hash = '';
+    url.search = '';
+    return path.resolve(fileURLToPath(url)).toLowerCase() === PAGE;
+  } catch {
+    return false;
+  }
+}
+
+function handle(channel, fn) {
+  ipcMain.handle(channel, (event, ...args) => {
+    if (!fromOurPage(event)) throw new Error('This request did not come from Docuherence');
+    return fn(event, ...args);
+  });
+}
+
+// Names the page passes for documents, versions, and copies are plain text
+// of sensible length. The engine checks document ids again where they become
+// folder names; this turns away anything else before it gets that far.
+const isName = (v, max = 1024) => typeof v === 'string' && v.length > 0 && v.length <= max;
+function needNames(...values) {
+  if (!values.every(v => isName(v))) throw new Error('Not something this program can look up');
+}
+
+// A line of text typed on the page, kept to one plain line of sensible length.
+function plainLine(text, max) {
+  return String(text ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+// A suggested file name built from a title. Characters that separate folders
+// or that some systems refuse in names are left out.
+function fileName(text, fallback = 'Document') {
+  return plainLine(text, 120).replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim() || fallback;
+}
+
+
+handle('state', () => ({
   documents: workspace.listDocuments(),
   config: workspace.config(),
   settings: loadSettings(),
@@ -621,13 +743,20 @@ ipcMain.handle('state', () => ({
   platform: process.platform,
   // Collaborators' fresh heartbeats from the collaboration folder: who is
   // editing which document at this moment.
-  activity: workspace ? readPresence(workspace) : [],
+  activity: [
+    ...(workspace ? readPresence(workspace) : []),
+    // Jerry shows as editing while he works, just as a real colleague's
+    // heartbeat would show him.
+    ...(driveBusy && driveBusy.editing ? [{ docId: driveBusy.docId, author: driveBusy.author }] : []),
+  ],
+  drive: driveView(),
 }));
 
-ipcMain.handle('settings:set', (_e, s) => {
-  saveSettings(s);
+handle('settings:set', (_e, s) => {
+  const clean = saveSettings(s);
+  applyTextSize();
   const cfg = workspace.config();
-  cfg.author = s.author || cfg.author;
+  cfg.author = clean.author || cfg.author;
   workspace.setConfig(cfg);
   return loadSettings();
 });
@@ -635,7 +764,7 @@ ipcMain.handle('settings:set', (_e, s) => {
 // Registering an existing document: pick a .docx, copy it into the
 // working folder, and record version one. The original file on disk is
 // never touched again.
-ipcMain.handle('doc:addDialog', async () => {
+handle('doc:addDialog', async () => {
   const r = await dialog.showOpenDialog(win, {
     title: 'Track a Word document',
     filters: [{ name: 'Word documents', extensions: ['docx'] }],
@@ -648,7 +777,7 @@ ipcMain.handle('doc:addDialog', async () => {
   return docId;
 });
 
-ipcMain.handle('doc:create', (_e, title) => {
+handle('doc:create', (_e, title) => {
   const docId = workspace.createDocument(title, { author: loadSettings().author || 'me' });
   pushSafely(docId);
   notify();
@@ -715,7 +844,7 @@ function protectUnsavedWork(docId) {
 
 // Reads the working file for the copy in view. Checking out first means the
 // canvas always shows the version the person believes they are editing.
-ipcMain.handle('doc:model', (_e, docId, branch) => {
+handle('doc:model', (_e, docId, branch) => {
   const p = openForReading(docId, branch);
   const buf = fs.readFileSync(p);
   // The fingerprint travels with the model and comes back with any edit, so
@@ -726,7 +855,7 @@ ipcMain.handle('doc:model', (_e, docId, branch) => {
 // Writes a batch of paragraph edits and records the result as a version. The
 // watcher is stopped for the write itself so the file change does not also
 // arrive through the file system and record the same save twice.
-ipcMain.handle('doc:applyEdits', (_e, docId, edits, message, fingerprint, record = true) => {
+handle('doc:applyEdits', (_e, docId, edits, message, fingerprint, record = true) => {
   const wm = workspace.readWorkingMeta(docId);
   const p = wm?.file || workspace.workingPath(docId, workspace.store(docId).refs().head);
   const current = fs.readFileSync(p);
@@ -758,7 +887,7 @@ ipcMain.handle('doc:applyEdits', (_e, docId, edits, message, fingerprint, record
 // Structural edits: a new paragraph, or a paragraph removed outright. These
 // change the block list rather than the text inside a block, so they are kept
 // apart from the text path above and never batched with it.
-ipcMain.handle('doc:structure', (_e, docId, action, index, text, fingerprint) => {
+handle('doc:structure', (_e, docId, action, index, text, fingerprint) => {
   const wm = workspace.readWorkingMeta(docId);
   const p = wm?.file || workspace.workingPath(docId, workspace.store(docId).refs().head);
   const buf = fs.readFileSync(p);
@@ -776,7 +905,7 @@ ipcMain.handle('doc:structure', (_e, docId, action, index, text, fingerprint) =>
   return { fingerprint: sha256(next), model: documentModel(next) };
 });
 
-ipcMain.handle('doc:open', (_e, docId, branch) => {
+handle('doc:open', (_e, docId, branch) => {
   // The working file is opened as it stands, without checking out or
   // recording, since it may hold a save from the editor not yet recorded.
   const p = openForReading(docId, branch);
@@ -790,12 +919,12 @@ ipcMain.handle('doc:open', (_e, docId, branch) => {
   return p;
 });
 
-ipcMain.handle('editors:list', () => detectEditors());
+handle('editors:list', () => detectEditors());
 
 // The detail payload for one document: metadata, branch heads, every
 // commit, and the extras that travel with it. The renderer derives the
 // per branch timeline itself by walking first parents.
-ipcMain.handle('doc:versions', (_e, docId) => {
+handle('doc:versions', (_e, docId) => {
   const store = workspace.store(docId);
   const refs = store.refs();
   const commits = store.commits();
@@ -810,7 +939,7 @@ ipcMain.handle('doc:versions', (_e, docId) => {
   };
 });
 
-ipcMain.handle('doc:importVersion', async (_e, docId) => {
+handle('doc:importVersion', async (_e, docId) => {
   const r = await dialog.showOpenDialog(win, {
     title: 'Import a new version',
     filters: [{ name: 'Word documents', extensions: ['docx'] }],
@@ -826,15 +955,7 @@ ipcMain.handle('doc:importVersion', async (_e, docId) => {
 // Builds the sample document, a complete self contained playground with
 // versions, a milestone, tasks, a discussion, and a collaborator branch, so
 // everything can be tried alone before any real document is at stake.
-ipcMain.handle('doc:createDemo', () => {
-  const docId = workspace.createDemoDocument();
-  notify();
-  return docId;
-});
-
-// Writes or rewrites the note on a version, the message shown on its card in
-// the timeline.
-ipcMain.handle('doc:describeVersion', (_e, docId, commitId, message) => {
+handle('doc:describeVersion', (_e, docId, commitId, message) => {
   workspace.describeVersion(docId, commitId, message);
   notify();
   return true;
@@ -842,7 +963,7 @@ ipcMain.handle('doc:describeVersion', (_e, docId, commitId, message) => {
 
 // The external review round trip: the returned file lands on a review
 // branch grown from the exact version that was sent out.
-ipcMain.handle('doc:importReturned', async (_e, docId, fromCommitId) => {
+handle('doc:importReturned', async (_e, docId, fromCommitId) => {
   const r = await dialog.showOpenDialog(win, {
     title: 'Import the returned copy',
     filters: [{ name: 'Word documents', extensions: ['docx'] }],
@@ -858,14 +979,14 @@ ipcMain.handle('doc:importReturned', async (_e, docId, fromCommitId) => {
   return result;
 });
 
-ipcMain.handle('doc:compare', (_e, docId, oldId, newId) => workspace.compare(docId, oldId, newId));
+handle('doc:compare', (_e, docId, oldId, newId) => workspace.compare(docId, oldId, newId));
 
-ipcMain.handle('doc:branch', (_e, docId, name) => {
+handle('doc:branch', (_e, docId, name) => {
   workspace.branch(docId, name);
   notify();
 });
 
-ipcMain.handle('doc:checkout', (_e, docId, branch) => {
+handle('doc:checkout', (_e, docId, branch) => {
   // Switching copies replaces the file, so anything unsaved is kept first.
   protectUnsavedWork(docId);
   const p = workspace.checkout(docId, branch);
@@ -876,7 +997,7 @@ ipcMain.handle('doc:checkout', (_e, docId, branch) => {
 
 // Merging happens entirely in the engine; this handler only relays the
 // conflict count so the interface can speak plainly about the result.
-ipcMain.handle('doc:merge', (_e, docId, source, target) => {
+handle('doc:merge', (_e, docId, source, target) => {
   protectUnsavedWork(docId);
   const r = workspace.merge(docId, source, target, { author: loadSettings().author || 'me' });
   pushSafely(docId);
@@ -884,7 +1005,7 @@ ipcMain.handle('doc:merge', (_e, docId, source, target) => {
   return { label: r.commit.label, conflicts: r.conflicts.length };
 });
 
-ipcMain.handle('doc:revert', (_e, docId, commitId) => {
+handle('doc:revert', (_e, docId, commitId) => {
   // Going to another version replaces the working file, so record any unsaved
   // work first.
   protectUnsavedWork(docId);
@@ -894,53 +1015,90 @@ ipcMain.handle('doc:revert', (_e, docId, commitId) => {
   return c;
 });
 
-ipcMain.handle('doc:publish', (_e, docId) => {
+handle('doc:publish', (_e, docId) => {
   const c = workspace.publish(docId, { author: loadSettings().author || 'me' });
   pushSafely(docId);
   notify();
   return c;
 });
 
-ipcMain.handle('doc:nameVersion', (_e, docId, commitId, name) => {
+handle('doc:nameVersion', (_e, docId, commitId, name) => {
   workspace.nameVersion(docId, commitId, name);
   notify();
 });
 
-ipcMain.handle('doc:rename', (_e, docId, title) => { workspace.rename(docId, title); notify(); });
-ipcMain.handle('doc:archive', (_e, docId, on) => { workspace.archive(docId, on); notify(); });
-ipcMain.handle('doc:collection', (_e, docId, name) => { workspace.setCollection(docId, name); notify(); });
+handle('doc:rename', (_e, docId, title) => { needNames(docId, title); workspace.rename(docId, plainLine(title, 200)); notify(); });
+handle('doc:archive', (_e, docId, on) => { needNames(docId); workspace.archive(docId, on === true); notify(); });
+handle('doc:collection', (_e, docId, name) => { needNames(docId); workspace.setCollection(docId, name ? plainLine(name, 80) : null); notify(); });
 
-// The one destructive action in the application, so it alone asks the
-// operating system for a native confirmation dialog before proceeding.
-ipcMain.handle('doc:delete', async (_e, docId, title) => {
-  const r = await dialog.showMessageBox(win, {
-    type: 'warning',
-    message: `Delete "${title}" and its whole history?`,
-    detail: 'Working copies stay on disk. This removes the tracked history only, and it cannot be undone.',
-    buttons: ['Cancel', 'Delete history'],
-    defaultId: 0,
-    cancelId: 0,
-  });
-  if (r.response !== 1) return false;
+// Removing moves the document into Recently removed, where it waits thirty
+// days before it is cleared away, so the page asks for confirmation itself
+// and offers to undo straight afterward.
+handle('doc:delete', (_e, docId) => {
+  needNames(docId);
+  workspace.store(docId);
   stopWatcher(docId);
-  workspace.deleteDocument(docId);
+  workspace.removeDocument(docId);
   notify();
   return true;
 });
 
-ipcMain.handle('doc:exportVersion', async (_e, docId, commitId, label, title) => {
+handle('removed:list', () => workspace.listRemoved());
+
+handle('removed:restore', (_e, docId) => {
+  needNames(docId);
+  const id = workspace.restoreRemoved(docId);
+  pushSafely(id);
+  notify();
+  return id;
+});
+
+// Clearing a removed document for good is the one action that cannot be
+// undone, so the operating system asks the question rather than the page.
+handle('removed:purge', async (_e, docId) => {
+  needNames(docId);
+  const item = workspace.listRemoved().find(r => r.id === docId);
+  if (!item) return false;
+  const r = await dialog.showMessageBox(win, {
+    type: 'warning',
+    message: `Clear "${oneLine(item.title, 80, 'Untitled')}" for good?`,
+    detail: 'Its whole history will be deleted and cannot be brought back. Any Word file you added it from stays where it is.',
+    buttons: ['Cancel', 'Clear for good'],
+    defaultId: 0,
+    cancelId: 0,
+  });
+  if (r.response !== 1) return false;
+  workspace.purgeRemoved({ docId });
+  notify();
+  return true;
+});
+
+handle('doc:exportVersion', async (_e, docId, commitId, label, title) => {
   const r = await dialog.showSaveDialog(win, {
     title: 'Save a copy of this version',
-    defaultPath: `${title} ${label}.docx`,
+    defaultPath: `${fileName(title)} ${fileName(label, '')}`.trim() + '.docx',
   });
   if (r.canceled || !r.filePath) return null;
   return workspace.exportVersion(docId, commitId, r.filePath);
 });
 
-ipcMain.handle('task:add', (_e, docId, task) => { const t = workspace.addTask(docId, task); notify(); return t; });
-ipcMain.handle('task:done', (_e, docId, taskId, done) => { workspace.setTaskDone(docId, taskId, done); notify(); });
-ipcMain.handle('comment:add', (_e, docId, c) => {
-  const out = workspace.addComment(docId, { ...c, author: loadSettings().author || 'me' });
+handle('task:add', (_e, docId, task) => {
+  needNames(docId);
+  const t = workspace.addTask(docId, {
+    text: plainLine(task?.text, 500), assignee: task?.assignee ? plainLine(task.assignee, 80) : null,
+  });
+  pushSafely(docId);
+  notify();
+  return t;
+});
+handle('task:done', (_e, docId, taskId, done) => { needNames(docId, taskId); workspace.setTaskDone(docId, taskId, done === true); pushSafely(docId); notify(); });
+handle('comment:add', (_e, docId, c) => {
+  needNames(docId);
+  const out = workspace.addComment(docId, {
+    text: String(c?.text ?? '').slice(0, 5000),
+    versionId: isName(c?.versionId, 64) ? c.versionId : null,
+    author: loadSettings().author || 'me',
+  });
   pushSafely(docId);
   notify();
   return out;
@@ -950,10 +1108,10 @@ ipcMain.handle('comment:add', (_e, docId, c) => {
 // page may ask to show in Finder.
 const revealable = new Set();
 
-ipcMain.handle('share:exportBundle', async (_e, docId, title) => {
+handle('share:exportBundle', async (_e, docId, title) => {
   const r = await dialog.showSaveDialog(win, {
     title: 'Share this document as one file',
-    defaultPath: `${title}.docu`,
+    defaultPath: `${fileName(title)}.docu`,
   });
   if (r.canceled || !r.filePath) return null;
   const out = exportBundle(workspace, docId, r.filePath, { author: loadSettings().author || 'me' });
@@ -975,7 +1133,7 @@ function oneLine(text, max, fallback) {
 
 // Receiving a bundle is a two step act: inspect first, show the person
 // who sent it and what it holds, and only import after they agree.
-ipcMain.handle('share:importBundle', async () => {
+handle('share:importBundle', async () => {
   const r = await dialog.showOpenDialog(win, {
     title: 'Receive a document',
     filters: [{ name: 'Docuherence document files', extensions: ['docu'] }],
@@ -999,7 +1157,7 @@ ipcMain.handle('share:importBundle', async () => {
 
 // Choosing a collaboration folder starts watching it at once, and anything
 // already waiting there arrives on the next pass without a second step.
-ipcMain.handle('sync:setFolder', async () => {
+handle('sync:setFolder', async () => {
   // Require a name before sharing. In the shared folder each person is
   // identified by their name, so two people without one would be treated as
   // the same person: each would skip the other's bundles as their own and
@@ -1029,7 +1187,7 @@ ipcMain.handle('sync:setFolder', async () => {
   return cfg.syncFolder;
 });
 
-ipcMain.handle('sync:clearFolder', () => {
+handle('sync:clearFolder', () => {
   const cfg = workspace.config();
   cfg.syncFolder = null;
   workspace.setConfig(cfg);
@@ -1037,17 +1195,354 @@ ipcMain.handle('sync:clearFolder', () => {
   notify();
 });
 
-ipcMain.handle('sync:now', () => {
+handle('sync:now', () => {
   const { got } = pullAndCatchUp();
   for (const d of workspace.listDocuments()) pushSafely(d.id);
   notify();
   return got;
 });
 
+// ---- Finding out and putting right ------------------------------------------
+
+// Who last changed each paragraph of the copy on the page.
+handle('doc:whoWrote', (_e, docId) => {
+  needNames(docId);
+  return workspace.whoWrote(docId);
+});
+
+// One paragraph of an older version put back into the latest one. The file
+// on disk is about to be replaced, so anything unsaved in it is kept first.
+handle('doc:bringBack', (_e, docId, olderId, row) => {
+  needNames(docId, olderId);
+  const clean = {
+    type: String(row?.type || ''),
+    a: Number.isInteger(row?.a) ? row.a : -1,
+    b: Number.isInteger(row?.b) ? row.b : undefined,
+  };
+  protectUnsavedWork(docId);
+  const c = workspace.bringBack(docId, olderId, clean, { author: loadSettings().author || 'me' });
+  pushSafely(docId);
+  notify();
+  return c;
+});
+
+// The differences between two versions as a Word file with tracked changes.
+handle('doc:changeReport', async (_e, docId, olderId, newerId, title) => {
+  needNames(docId, olderId, newerId);
+  const buf = workspace.changeReport(docId, olderId, newerId);
+  if (!buf) return { same: true };
+  const r = await dialog.showSaveDialog(win, {
+    title: 'Save the changes as a Word file',
+    defaultPath: `${fileName(title)} changes.docx`,
+    filters: [{ name: 'Word documents', extensions: ['docx'] }],
+  });
+  if (r.canceled || !r.filePath) return null;
+  fs.writeFileSync(r.filePath, buf);
+  revealable.add(path.resolve(r.filePath));
+  return { path: r.filePath };
+});
+
+handle('doc:pending', (_e, docId) => {
+  needNames(docId);
+  return workspace.pendingChanges(docId);
+});
+
+// Decisions on tracked changes, recorded as one version.
+handle('doc:settle', (_e, docId, decisions) => {
+  needNames(docId);
+  const clean = {};
+  for (const [id, choice] of Object.entries(decisions || {})) {
+    if (/^g\d{1,7}$/.test(id) && (choice === 'accept' || choice === 'reject')) clean[id] = choice;
+  }
+  protectUnsavedWork(docId);
+  const c = workspace.settle(docId, clean, { author: loadSettings().author || 'me' });
+  if (c) pushSafely(docId);
+  notify();
+  return c;
+});
+
+// Every document and its whole history in one file.
+handle('backup:write', async () => {
+  const day = new Date().toISOString().slice(0, 10);
+  const r = await dialog.showSaveDialog(win, {
+    title: 'Back up all your documents',
+    defaultPath: `Docuherence backup ${day}.docubackup`,
+    filters: [{ name: 'Docuherence backups', extensions: ['docubackup'] }],
+  });
+  if (r.canceled || !r.filePath) return null;
+  const out = writeBackup(workspace, r.filePath, { author: loadSettings().author || 'me' });
+  revealable.add(path.resolve(r.filePath));
+  return { ...out, path: r.filePath };
+});
+
+handle('backup:read', async () => {
+  const r = await dialog.showOpenDialog(win, {
+    title: 'Restore from a backup',
+    filters: [{ name: 'Docuherence backups', extensions: ['docubackup'] }],
+    properties: ['openFile'],
+  });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const out = readBackup(workspace, r.filePaths[0]);
+  notify();
+  return out;
+});
+
+handle('workspace:verify', () => workspace.verify());
+
+// ---- Checking that it works -------------------------------------------------
+
+// The self check: a short story between two people played out in a private
+// scratch folder with the application's own code, each outcome compared with
+// an answer written down in advance. Nothing of the person's is touched.
+handle('selftest:run', () => runSelfTest());
+
+handle('selftest:save', async (_e, outcome) => {
+  if (!outcome || !Array.isArray(outcome.results)) return null;
+  const r = await dialog.showSaveDialog(win, {
+    title: 'Save the result of the check',
+    defaultPath: `Docuherence check ${new Date().toISOString().slice(0, 10)}.txt`,
+    filters: [{ name: 'Text', extensions: ['txt'] }],
+  });
+  if (r.canceled || !r.filePath) return null;
+  // The report is rebuilt from the fields it needs, as plain text, rather
+  // than written as the page sent it.
+  const clean = {
+    passed: outcome.passed === true,
+    ms: Number(outcome.ms) || 0,
+    platform: plainLine(outcome.platform, 60),
+    node: plainLine(outcome.node, 20),
+    electron: outcome.electron ? plainLine(outcome.electron, 20) : null,
+    results: outcome.results.slice(0, 50).map(x => ({
+      title: plainLine(x?.title, 200),
+      status: ['passed', 'failed', 'skipped'].includes(x?.status) ? x.status : 'failed',
+      detail: x?.detail ? plainLine(x.detail, 500) : '',
+    })),
+    // The test drive's results, read here rather than taken from the page.
+    drive: driveView()?.checks || null,
+  };
+  fs.writeFileSync(r.filePath, selfTestReport(clean, app.getVersion()));
+  revealable.add(path.resolve(r.filePath));
+  return r.filePath;
+});
+
+// Only one practice plan ever exists. Practice documents left by earlier
+// versions, which added a new tour plan at every press, and any plan no
+// longer tied to a practice under way, go to Recently removed, where they can
+// still be brought back for thirty days.
+function tidyPractice() {
+  if (!workspace) return;
+  try {
+    const current = loadDrive(workspace)?.docId;
+    for (const d of workspace.listDocuments()) {
+      if (!d.practice || d.id === current) continue;
+      stopWatcher(d.id);
+      workspace.removeDocument(d.id);
+    }
+  } catch {}
+}
+
+// ---- The test drive ---------------------------------------------------------
+// A practice document shared with an invented colleague who answers whatever
+// the person does, in real time, while each step is checked. The engine
+// decides what Jerry does and checks the results; this part gives him a
+// believable pace, shows him as editing while he works, and brings the
+// person's file up to date when his work lands on their copy.
+
+let driveLoop = null;
+let driveBusy = null;
+let driveSeen = '';
+
+function driveView() {
+  let s = null;
+  try { s = workspace ? driveStatus(workspace) : null; } catch {}
+  return s && { ...s, busy: driveBusy ? driveBusy.text : null };
+}
+
+// Tells the page about the drive only when something about it changed, so
+// a watching page is not redrawn every second and a half for nothing.
+function driveChanged() {
+  const view = driveView();
+  const now = JSON.stringify(view);
+  if (now === driveSeen) return;
+  driveSeen = now;
+  notify('drive', view);
+}
+
+function driveTick(event = null) {
+  if (!workspace) return;
+  let o;
+  try { o = observeDrive(workspace, { event }); } catch { return; }
+  if (!o) { stopDriveLoop(); driveChanged(); return; }
+  if (o.gone) { endDrive(workspace); stopDriveLoop(); driveChanged(); return; }
+  if (o.react && !driveBusy) jerryTakesHisTurn(o.drive);
+  const before = driveSeen;
+  driveChanged();
+  if (driveSeen !== before) notify();
+}
+
+// Jerry reads, then writes, at roughly the pace a person would, so the
+// person sees him at work rather than his answer appearing all at once.
+function jerryTakesHisTurn(drive) {
+  const who = drive.friend.split(' ')[0];
+  const beats = drive.stage === 'jerry1'
+    ? [{ text: `${who} is reading your change`, ms: 2500 }, { text: `${who} is writing in his own copy`, ms: 5000, editing: true }]
+    : [{ text: `${who} is tidying up his copy`, ms: 4500, editing: true }];
+  const next = (k) => {
+    if (k < beats.length) {
+      driveBusy = { ...beats[k], docId: drive.docId, author: drive.friend };
+      driveChanged();
+      notify();
+      setTimeout(() => next(k + 1), beats[k].ms);
+      return;
+    }
+    // Typing the person has not saved is never replaced by arriving work,
+    // and it has to be noticed before the arrival, which changes the answer.
+    const unsaved = hasUnsavedWork(drive.docId);
+    try {
+      const r = jerryActs(workspace);
+      // Practice brings the lost paragraph in plainly, so the page shows it
+      // simply gone, which is what Bring back is for, rather than marked as a
+      // change to decide on.
+      if (r && r.landed === 'main' && !unsaved) bringFileUpToDate(drive.docId, r.was, { mark: false });
+    } catch {}
+    driveBusy = null;
+    driveChanged();
+    notify();
+  };
+  next(0);
+}
+
+function startDriveLoop() {
+  if (driveLoop) return;
+  driveLoop = setInterval(() => driveTick(), 1500);
+}
+
+function stopDriveLoop() {
+  clearInterval(driveLoop);
+  driveLoop = null;
+}
+
+handle('drive:start', (_e, mode) => {
+  const me = (loadSettings().author || '').trim();
+  if (!me) throw new Error('Add your name first');
+  // Starting over replaces the previous practice plan rather than adding
+  // another beside it, so practice never piles up. The old one goes to
+  // Recently removed like anything else.
+  const old = loadDrive(workspace);
+  if (old && workspace.listDocuments().some(d => d.id === old.docId && d.practice)) {
+    stopWatcher(old.docId);
+    workspace.removeDocument(old.docId);
+  }
+  // Branch names carry their owner's name, so the workspace has to know it
+  // for Jerry's files to be read as coming from him and going to this person.
+  const cfg = workspace.config();
+  if (cfg.author !== me) workspace.setConfig({ ...cfg, author: me });
+  const s = startDrive(workspace, { me, mode: mode === 'explore' ? 'explore' : 'guided' });
+  driveBusy = null;
+  startDriveLoop();
+  notify();
+  driveChanged();
+  return s.docId;
+});
+
+// The one step that leaves nothing on disk to notice: looking at who wrote
+// what. The page reports it, and the check reads the history itself.
+handle('drive:event', (_e, name) => {
+  if (name === 'who') driveTick('who');
+  return driveView();
+});
+
+handle('drive:mode', (_e, mode) => {
+  setDriveMode(workspace, mode);
+  driveChanged();
+  return driveView();
+});
+
+handle('drive:end', (_e, remove) => {
+  const s = loadDrive(workspace);
+  endDrive(workspace);
+  stopDriveLoop();
+  driveBusy = null;
+  // Practice leaves nothing behind: the plan is cleared for good rather than
+  // kept in Recently removed, and the next practice starts fresh. Anything
+  // worth keeping was copied into the person's documents first.
+  if (remove !== false && s && workspace.listDocuments().some(d => d.id === s.docId)) {
+    stopWatcher(s.docId);
+    workspace.removeDocument(s.docId);
+    workspace.purgeRemoved({ docId: s.docId });
+  }
+  notify();
+  driveChanged();
+  return true;
+});
+
+// Keeps the practice plan as one of the person's own documents: its words as
+// they stand now, as a first version under their name, with no tie to Jerry.
+handle('practice:keepCopy', () => {
+  const s = loadDrive(workspace);
+  if (!s) throw new Error('No practice to copy');
+  const store = workspace.store(s.docId);
+  const head = store.commits()[store.refs().branches.main];
+  const scratch = fs.mkdtempSync(path.join(app.getPath('temp'), 'docuherence-copy-'));
+  const file = path.join(scratch, 'Saturday Picnic.docx');
+  try {
+    fs.writeFileSync(file, store.getObject(head.blob));
+    const docId = workspace.addDocument(file, { author: loadSettings().author || 'me', title: 'Saturday Picnic' });
+    notify();
+    return { docId, title: workspace.store(docId).meta().title };
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+// ---- Files dropped on the window ---------------------------------------------
+// The paths come from the bridge, which reads them from a real drop, never
+// from the page. Word files are brought in as new documents, copied so the
+// original is never changed. Docuherence files are offered with the same
+// question as Open a file someone sent, naming the sender first.
+const MAX_DROPPED = 20;
+
+ipcMain.on('files:dropped', async (event, paths) => {
+  if (!fromOurPage(event) || !workspace || !Array.isArray(paths)) return;
+  const added = [];
+  const refused = [];
+  for (const raw of paths.slice(0, MAX_DROPPED)) {
+    const p = typeof raw === 'string' ? path.resolve(raw) : '';
+    const name = path.basename(p);
+    const ext = path.extname(p).toLowerCase();
+    try {
+      if (!p || !fs.statSync(p).isFile()) throw new Error('not a file');
+      if (ext === '.docx') {
+        const docId = workspace.addDocument(p, { author: loadSettings().author || 'me' });
+        added.push({ docId, title: workspace.store(docId).meta().title });
+      } else if (ext === '.docu') {
+        const preview = inspectBundle(p);
+        const ok = await dialog.showMessageBox(win, {
+          type: 'question',
+          message: `Import "${oneLine(preview.manifest.title, 80, 'Untitled')}" from ${oneLine(preview.manifest.author, 60, 'an unnamed sender')}?`,
+          detail: `${preview.commitCount} version${preview.commitCount === 1 ? '' : 's'}. Their branches arrive beside yours; nothing of yours is changed.`,
+          buttons: ['Cancel', 'Import'],
+          defaultId: 1,
+          cancelId: 0,
+        });
+        if (ok.response !== 1) continue;
+        const res = importBundle(workspace, p);
+        added.push({ docId: res.docId, title: res.title });
+      } else {
+        refused.push(name);
+      }
+    } catch {
+      refused.push(name);
+    }
+  }
+  if (added.length) notify();
+  notify('dropped', { added, refused: refused.slice(0, 5), more: Math.max(0, refused.length - 5) });
+});
+
 // Shows a file in Finder. The page asks for this only after sharing a
 // document, so only a path this process wrote through a save dialog it
 // showed is accepted, rather than any path the page cares to name.
-ipcMain.handle('reveal', (_e, p) => {
+handle('reveal', (_e, p) => {
   const target = path.resolve(String(p || ''));
   if (revealable.has(target)) shell.showItemInFolder(target);
 });

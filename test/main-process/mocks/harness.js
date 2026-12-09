@@ -49,7 +49,9 @@ export const electron = (() => {
   return {
     calls, handlers, appEvents, app, BrowserWindow,
     chooseFile: (file) => { chosenFile = file; },
-    ipcMain: { handle: (name, fn) => handlers.set(name, fn) },
+    // Listeners that answer nothing, such as files dropped on the window, are
+    // kept apart from handlers under their own names.
+    ipcMain: { handle: (name, fn) => handlers.set(name, fn), on: (name, fn) => handlers.set(`on:${name}`, fn) },
     dialog: {
       showOpenDialog: async () => (chosenFile
         ? { canceled: false, filePaths: [chosenFile] } : { canceled: true }),

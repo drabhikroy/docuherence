@@ -88,6 +88,12 @@ const PLAIN_NAME = /^[^\u0000-\u001f\u007f]+$/;
 
 const isRecord = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 
+// Names a bundle could use to reach the inner workings of the objects that
+// hold copies and versions, rather than naming a copy or a version.
+const RESERVED = new Set(['__proto__', 'prototype', 'constructor']);
+const VERSION_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const MAX_TEXT = 20000;
+
 function refuseUnsafe(manifest, commits) {
   if (!DOC_ID.test(String(manifest.docId || ''))) {
     throw new Error('This bundle names its document in a way that is not allowed');
@@ -95,10 +101,17 @@ function refuseUnsafe(manifest, commits) {
   if (!isRecord(commits)) {
     throw new Error('This bundle refers to its versions in a way that is not allowed');
   }
-  for (const c of Object.values(commits)) {
-    if (!FINGERPRINT.test(String(c && c.blob || ''))) {
-      throw new Error('This bundle refers to its versions in a way that is not allowed');
+  const refused = () => new Error('This bundle refers to its versions in a way that is not allowed');
+  for (const [id, c] of Object.entries(commits)) {
+    if (!VERSION_ID.test(id) || RESERVED.has(id) || !isRecord(c)) throw refused();
+    if (!FINGERPRINT.test(String(c.blob || ''))) throw refused();
+    if (!Array.isArray(c.parents) || c.parents.length > 2
+      || !c.parents.every(p => typeof p === 'string' && VERSION_ID.test(p))) throw refused();
+    for (const field of ['author', 'message', 'name', 'label', 'branch']) {
+      if (c[field] !== undefined && c[field] !== null
+        && (typeof c[field] !== 'string' || c[field].length > MAX_TEXT)) throw refused();
     }
+    if (c.ts !== undefined && !Number.isFinite(c.ts)) throw refused();
   }
   // Every copy must be a sensible name pointing at a version the bundle
   // carries. Checked here, before anything is written, so a malformed bundle
@@ -107,7 +120,7 @@ function refuseUnsafe(manifest, commits) {
     throw new Error('This bundle lists its copies in a way that is not allowed');
   }
   for (const [name, head] of Object.entries(manifest.branches)) {
-    if (name.length > MAX_BRANCH_NAME || !PLAIN_NAME.test(name)
+    if (name.length > MAX_BRANCH_NAME || !PLAIN_NAME.test(name) || RESERVED.has(name)
       || typeof head !== 'string' || !Object.hasOwn(commits, head)) {
       throw new Error('This bundle lists its copies in a way that is not allowed');
     }
@@ -119,8 +132,11 @@ function refuseUnsafe(manifest, commits) {
 // left out rather than allowed to stop the import or reach the screen in a
 // shape the interface does not expect.
 function plainRecords(list) {
+  const fits = (v) => v === undefined || v === null || (typeof v === 'string' && v.length <= MAX_TEXT)
+    || typeof v === 'number' || typeof v === 'boolean';
   return Array.isArray(list)
-    ? list.filter(x => isRecord(x) && (typeof x.id === 'string' || typeof x.id === 'number'))
+    ? list.filter(x => isRecord(x) && (typeof x.id === 'string' || typeof x.id === 'number')
+      && Object.values(x).every(fits))
     : [];
 }
 
@@ -255,6 +271,10 @@ export function importBundle(workspace, bundlePath) {
       target = `${senderPrefix}/${name}`;
     }
     if (localRefs.branches[target] === head) continue;
+    // A colleague relaying an older state of this person's own work brings
+    // nothing new. Without this it would be parked on a dated side copy, a
+    // copy of their own past that nobody asked for and that reads as news.
+    if (localRefs.branches[target] && descendsFrom(localRefs.branches[target], head)) continue;
     renamed[target] = head;
   }
   const added = store.absorb(commits, renamed);
@@ -269,8 +289,8 @@ export function importBundle(workspace, bundlePath) {
 
   if (created) {
     const refs = store.refs();
-    refs.head = Object.keys(refs.branches)[0] || 'main';
-    fs.writeFileSync(path.join(store.dir, 'refs.json'), JSON.stringify(refs, null, 1));
+    refs.head = Object.hasOwn(refs.branches, 'main') ? 'main' : (Object.keys(refs.branches)[0] || 'main');
+    store.setRefs(refs);
   }
   return { docId: manifest.docId, title: manifest.title, from: manifest.author, created, commitsAdded: added };
 }

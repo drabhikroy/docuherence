@@ -6,11 +6,12 @@ code around it.
 
 ## Getting set up
 
-Node.js 20 or later, then:
+Node.js 22 or later, then:
 
 ```sh
 npm install
-npm test     # the full suite, roughly two seconds
+npm test     # the full suite, roughly half a minute
+npm run check  # the self check, as a person runs it from Help
 npm start    # run the application
 ```
 
@@ -26,9 +27,14 @@ src/engine/     no Electron, no DOM, no interface concerns
   docx.js       reading and writing Word packages
   diff.js       Myers diff, word diff, similarity
   merge.js      three way merge with diff3 semantics
+  tracked.js    writing differences as Word tracked changes
+  settle.js     reading and deciding tracked changes
   transplant.js carrying media and relationships between packages
   repo.js       the workspace: documents, versions, copies, tasks, comments
   bundle.js     the single file exchange format
+  backup.js     one file holding every document, and restoring from it
+  selftest.js   the check a person runs from Help to confirm everything works
+  testdrive.js  the test drive: Jerry, his answers, and the checks on each step
   sync.js       shared folder exchange and presence
 main.js         Electron main process and the IPC surface
 preload.cjs     the named capabilities the interface may call
@@ -42,10 +48,19 @@ runs without a window.
 
 ## Tests
 
-`node --test test/*.test.js`. Four kinds:
+`node --test test/*.test.js`. Five kinds:
 
 - **Engine tests** cover storage, diffing, merging, media transplanting, and the
   workspace, against real .docx packages built in the test itself.
+- **Property tests** generate thousands of random documents and edits and
+  check the promises in `docs/METHODS.md`: comparisons are minimal and
+  rebuild both sides, combining is symmetric and loses nothing, and tracked
+  changes accept to the newer version and reject to the older.
+- **Self check tests** break one capability at a time on purpose and confirm
+  the self check reports exactly that step. The test drive tests play every
+  route a person might take and feed each check a deliberately wrong result. A new capability gets a step in
+  `selftest.js` with its answer written down in advance, and a test here that
+  breaks it.
 - **Interface tests** run the renderer under jsdom with a mocked capability
   bridge, so interface behavior is checked without Electron.
 - **Contract tests** compare, as text, the capabilities the interface calls, the
@@ -69,7 +84,7 @@ These are enforced by `test/writing.test.js`, so a violation fails the suite.
   one commented line in seven reads well; delete any comment that merely
   restates its code.
 - Interface copy uses the words a Word user already owns: version, copy,
-  combine, milestone, restore. Engine vocabulary such as branch, merge, commit,
+  combine, milestone, bring back. Engine vocabulary such as branch, merge, commit,
   and checkout stays in the engine.
 
 ## Interface conventions
@@ -80,8 +95,13 @@ These are enforced by `test/writing.test.js`, so a violation fails the suite.
 - Color never carries meaning alone. Shape, position, and text carry it too, and
   every palette has a counterpart in each of the five color vision modes.
 - Motion honors `prefers-reduced-motion`.
-- Walkthrough and guide scenes play on the fixed stage in the stylesheet, so
-  geometry holds at any window size.
+- Welcome scenes play on the fixed stage in the stylesheet, so geometry holds
+  at any window size.
+- Every part Show me can point at is named once in `TARGETS` in `app.js`. A
+  new control that a guide mentions gets an entry there, and the guide lists
+  it in its `show` steps.
+- A change to the interface updates the matching Help guide in the same
+  change, so Help never describes a window that no longer exists.
 
 ## Commits
 
@@ -97,15 +117,15 @@ more than the subject line when a decision is involved.
    turns off the unused Electron switches before signing, and the Mac builds
    workflow signs and notarizes with the certificate held in the repository
    secrets.
-4. Tag: `git tag -a v0.10.0 -m "Docuherence 0.10.0" && git push origin v0.10.0`.
+4. Tag: `git tag -a v0.40.0 -m "Docuherence 0.40.0" && git push origin v0.40.0`.
    The release workflow drafts a release from the matching changelog section.
 5. Once the release workflow has finished, start the Mac builds workflow and
    the Windows and Linux builds workflow with the tag as both the branch and
    the release, so the builds attach to that release:
-   `gh workflow run mac.yml -f ref=v0.10.0 -f release=v0.10.0` and
-   `gh workflow run platforms.yml -f ref=v0.10.0 -f release=v0.10.0`.
+   `gh workflow run mac.yml -f ref=v0.40.0 -f release=v0.40.0` and
+   `gh workflow run platforms.yml -f ref=v0.40.0 -f release=v0.40.0`.
 6. Publish the draft with its notes:
-   `gh release edit v0.10.0 --notes-file docs/release-notes/RELEASE-NOTES-0.10.0.md --draft=false --latest`.
+   `gh release edit v0.40.0 --notes-file docs/release-notes/RELEASE-NOTES-0.40.0.md --draft=false --latest`.
 
 To build and sign on a Mac by hand instead, run `npm run pack:mac-arm64` and
 `npm run pack:mac-x64`, then `node build/sign-and-notarize.js` on each

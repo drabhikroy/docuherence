@@ -39,3 +39,6 @@ jobs:
 
       - name: Run the suite
         run: npm test
+
+      - name: Self check
+        run: npm run check

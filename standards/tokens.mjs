@@ -13,12 +13,12 @@ export const SPACE = {
   1: 8, 2: 16, 3: 24, 4: 32, 5: 40, 6: 48, 8: 64, 10: 80,
 };
 
-// Type scale on a 1.2 ratio from a 13px interface body. Seven steps covers
-// every label, control, and heading this application has; an eighth would only
-// invite argument about which of two near identical sizes a label should take.
+// Type scale on a 1.2 ratio from a 13px interface body, with one larger step
+// for the greeting on Home and the title of an open document, the two places
+// a reader's eye should land first.
 export const TYPE = {
   micro: 10.5, small: 11.5, body: 12.5, control: 13, lead: 14,
-  title: 17, heading: 20, display: 24,
+  title: 17, heading: 20, display: 24, hero: 30,
 };
 
 // Corner radii. Three values, one for controls, one for panels, one for the

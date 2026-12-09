@@ -21,12 +21,19 @@ connections, plugins, frames, and forms. Navigation away from the bundled
 page, new windows, and embedded pages are refused outright, and every
 permission request, such as camera, microphone, location, or
 notifications, is refused, since the application needs none of them. The
-one web address the application opens, its releases page, is fixed in the
+main process answers a call only when it comes from the application's own
+page, checks that every name, title, comment, and task it is given is plain
+text of sensible length, and keeps only the settings fields it reads, each
+in the shape it reads them. The one web address the application opens, its releases page, is fixed in the
 application and handed to the system browser. Show in Finder accepts only
 files the application saved through its own dialogs.
 
-A bundle is checked before anything in it is trusted. Its document id and
-version fingerprints are refused unless they are plain names, so a bundle
+A bundle is checked before anything in it is trusted. Its document id,
+version ids, and version fingerprints are refused unless they are plain
+names, a version or copy named after the inner workings of an object is
+refused, and every author, note, and name must be plain text of sensible
+length. Tasks and comments carrying anything but plain values are left out.
+The plain names mean a bundle
 cannot choose where on this machine its files land, and every folder a
 document owns is reached through one check that applies the same rule. The
 sizes in a bundle are read before it is unpacked, and a bundle larger than
@@ -40,6 +47,29 @@ adds to history: it never removes or rewrites a version the receiver
 already holds. A file in the shared folder larger than 1 GB is not opened,
 and a file that was opened and refused is left alone until it changes.
 Presence files larger than any the application writes are not read.
+
+The self check works only in a scratch folder it creates in the system's
+temporary folder and removes afterward, and never opens the person's own
+workspace. The test drive works in the person's workspace, but only on a
+practice document it creates, marked as practice so it never travels through
+a shared folder. Jerry's own workspace sits in a folder of its own beside the
+documents and is removed when the test drive ends. Every file he sends is a
+real .docu file and passes through the same checks as one from a colleague.
+
+Files dropped on the window are read by the bridge from the drop itself. The
+browser gives a place on disk only for real files, so the page cannot name a
+file of its own choosing; it only hears how the drop went. Word files are
+copied in and never changed, a .docu file is offered with the same question
+as Open a file someone sent, and at most twenty files are taken from one
+drop.
+
+A backup is a zip of ordinary document files. Restoring reads only entries
+with plain names in its documents folder, refuses any entry larger than a
+document file may be, and imports each through the same checks as a file
+from a collaborator, so a backup can do nothing a document file could not.
+Restoring only adds to history. Removing a document moves it to Recently
+removed after its id has been checked, and only Clear for good, confirmed
+in a dialog drawn by the operating system, deletes anything.
 
 Everything shown on the page from those files is escaped, quotation marks
 included. Editors are launched with their arguments passed directly, never

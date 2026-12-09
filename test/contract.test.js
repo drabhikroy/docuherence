@@ -26,7 +26,7 @@ function exposedNames() {
 
 // Channels the main process actually answers.
 function handledChannels() {
-  return new Set([...main.matchAll(/ipcMain\.handle\('([^']+)'/g)].map(m => m[1]));
+  return new Set([...main.matchAll(/^handle\('([^']+)'/gm)].map(m => m[1]));
 }
 
 test('every capability the interface calls is exposed by the preload bridge', () => {

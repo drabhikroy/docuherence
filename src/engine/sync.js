@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { sha256 } from './store.js';
 import { exportBundle, importBundle } from './bundle.js';
+import { isPractice } from './practice.js';
 
 function bundleName(docId, author, headStamp) {
   const a = (author || 'me').toLowerCase().replace(/[^\w-]+/g, '-');
@@ -23,6 +24,9 @@ export function pushToSyncFolder(workspace, docId) {
   const cfg = workspace.config();
   if (!cfg.syncFolder) return null;
   const store = workspace.store(docId);
+  // Practice documents are for this person alone. Sharing one would drop an
+  // invented colleague's work into real colleagues' Docuherence.
+  if (isPractice(store.meta())) return null;
   const refs = store.refs();
   const stamp = sha256(Buffer.from(JSON.stringify(refs.branches))).slice(0, 10);
   const name = bundleName(docId, cfg.author, stamp);
